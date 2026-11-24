@@ -84,7 +84,9 @@ SYSTEM_PROMPT = """Ты — аналитик рынка бесплатных г�
 - В summary не утверждай про бесплатные тарифы, если для сервиса в items лимиты не указаны.
 - Обзоры, рейтинги и подборки («лучшие», «топ-N», «протестировали», сравнения) НЕ являются новостью о запуске. Не включай сервис только потому, что он упомянут в такой подборке. Включай сервис, только если материал сообщает именно о его запуске, ребрендинге, новой версии или изменении условий. Значение change=new ставь только для реального запуска сервиса (или, для источников разработчиков, когда сервис ещё не отправлялся).
 - Источники с пометкой «СПРАВОЧНАЯ СТРАНИЦА» (лендинги сервисов, каталоги, рейтинги) не подтверждают, что сервис новый: по ним нельзя создавать карточки и ставить change=new.
-- Если в материале указана только платная цена (например, оплата за секунду видео или подписка) и бесплатный доступ не упомянут, не включай сервис. Выпуск новой модели без бесплатного доступа новостью для этого канала не является.
+- Если материал сообщает ТОЛЬКО о платной цене (например, «API от $0.08 за секунду» или подписка) и ни о каком бесплатном доступе, не включай сервис.
+- Если материал про НОВЫЙ видеогенератор или новую видеофункцию известного сервиса не говорит ни да, ни нет про бесплатный доступ (заголовок про запуск, подробностей нет), всё равно включай сервис и ставь «не указано» в полях лимитов: бесплатные условия проверит следующий этап по официальному сайту. Если в материале сказано, что доступ только платный, не включай.
+- Название сервиса (поле name) должно быть именем бренда, продукта или проекта («Suno Visuals», «1min.AI»). Не придумывай название из описания («Free Image-to-Video AI», «AI video generator») и не вставляй в него название издания. Если у сервиса нет собственного названия, не включай его.
 - change=updated ставь только если изменились бесплатные условия, лимиты, режимы или видеомодели сервиса. Интеграция моделей для изображений или текста, обновления интерфейса, рекламные анонсы и общие новости — не повод.
 - Все текстовые поля (free_limits, notes, details) пиши по-русски, даже если источник на английском.
 - Не пиши «без ограничений» и «безлимит», если источник прямо не говорит об отсутствии лимитов на количество генераций.
@@ -144,8 +146,13 @@ JUNK_RE = re.compile(
 )
 
 
+# Спам-ссылки в Google News: «18+», коды вида {FcS-00}, невидимые символы в начале заголовка
+JUNK_EXTRA_RE = re.compile(r"18\+|\{\w{1,6}-\d+\}|[​-‏⁠]{2,}")
+
+
 def is_junk(title: str, snippet: str = "") -> bool:
-    return bool(JUNK_RE.search(f"{title} {snippet}"))
+    text = f"{title} {snippet}"
+    return bool(JUNK_RE.search(text) or JUNK_EXTRA_RE.search(text))
 
 
 # Подборки, обзоры, инструкции и материалы про распознавание ИИ-видео: это не новости о запусках.
@@ -465,10 +472,19 @@ def gnews_plan() -> list[tuple]:
 
 def search_gnews_query(q: str, win: str, lang: str, limit: int, seen_urls: set, seen_titles: set) -> list[dict]:
     url = f"https://news.google.com/rss/search?q={requests.utils.quote(q + ' when:' + win)}&{GNEWS_LANGS[lang]}"
-    try:
-        feed = feedparser.parse(url)
-    except Exception as e:
-        print(f"Ошибка Google News RSS '{q}': {e}")
+    # Google иногда отдаёт битую ленту (not well-formed): один повтор обычно помогает
+    feed = None
+    for attempt in range(2):
+        try:
+            feed = feedparser.parse(url)
+        except Exception as e:
+            print(f"Ошибка Google News RSS '{q}': {e}")
+            feed = None
+        if feed is not None and (feed.entries or not getattr(feed, "bozo", 0)):
+            break
+        if attempt == 0:
+            time.sleep(2)
+    if feed is None:
         return []
     entries = feed.entries[:limit]
     if not entries and getattr(feed, "bozo", 0):
@@ -601,6 +617,58 @@ def search_and_parse() -> list[dict]:
         r.setdefault("page_text", "")
 
     return results
+
+
+def norm_name(s: str) -> str:
+    return re.sub(r"[^a-z0-9а-яё]", "", str(s or "").lower())
+
+
+def drop_seen_dev(results: list[dict], seen: list[dict]) -> list[dict]:
+    """Убирает из dev-источников репозитории и проекты, которые уже отправлялись.
+    Иначе они занимают место в контексте и модель снова предлагает их."""
+    names = {norm_name(s.get("name", "")) for s in seen if s.get("name")}
+    names.discard("")
+    long_names = {n for n in names if len(n) >= 6}
+    out, dropped = [], []
+    for r in results:
+        if r.get("source") in DEV_SOURCES:
+            haystack = norm_name(r.get("url", "")) + " " + norm_name(r.get("title", ""))
+            basename = norm_name(str(r.get("url", "")).rstrip("/").split("/")[-1])
+            if basename in names or any(n in haystack for n in long_names):
+                dropped.append(r.get("title", "")[:40])
+                continue
+        out.append(r)
+    if dropped:
+        print(f"   Уже отправленные проекты убраны из контекста: {len(dropped)}")
+    return out
+
+
+LAUNCH_RE = re.compile(
+    r"launch|introduc|unveil|rolls? out|rolling out|debut|releas|announc|\badds\b|\bopens?\b"
+    r"|запуст|запуск|представил|выпустил|анонсир|появил",
+    re.IGNORECASE,
+)
+
+
+def enrich_news(results: list[dict], limit: int = 5, chars: int = 600) -> None:
+    """Заголовки новостей редко говорят про бесплатные условия. Для первых новостей о запусках читаем начало статьи.
+    Статьи про один и тот же сервис (например, десять статей про Suno) читаем один раз."""
+    done_brands = set()
+    n = 0
+    for r in results:
+        if n >= limit:
+            break
+        if r.get("source") not in ("google_news", "ddg_news") or not LAUNCH_RE.search(r.get("title", "")):
+            continue
+        brand = norm_name((r.get("title", "").split() or [""])[0])
+        if brand in done_brands:
+            continue
+        done_brands.add(brand)
+        text = extract_page_text(r["url"], max_chars=chars)
+        if text:
+            r["page_text"] = text
+            n += 1
+    print(f"   Прочитано начало статей о запусках: {n}")
 
 
 def call_groq(system: str, user: str, max_tokens: int = 4000) -> dict:
@@ -740,6 +808,23 @@ VERIFY_PROMPT = """Ты проверяешь условия бесплатног
 }"""
 
 
+# Слова, которые сами по себе не являются названием бренда: по ним нельзя искать официальный сайт
+GENERIC_NAME_WORDS = {
+    "free", "ai", "video", "videos", "image", "images", "to", "the", "a", "an", "best", "new", "generator", "generators",
+    "online", "text", "studio", "app", "tool", "tools", "maker", "creator", "platform", "from", "for", "and", "with",
+    "open", "source", "api", "web", "browser", "clip", "clips", "animation", "animated",
+}
+
+
+def is_generic_name(name: str) -> bool:
+    """«Free Image-to-Video AI» и подобные названия-описания: у них нет собственного бренда."""
+    base = re.sub(r"\([^)]*\)", " ", str(name or ""))
+    if re.search(r"[А-Яа-яЁё]", base):
+        return False
+    words = [w.lower() for w in re.findall(r"[A-Za-z0-9]+", base)]
+    return not words or all(w in GENERIC_NAME_WORDS for w in words)
+
+
 def is_official_candidate(host: str) -> bool:
     return not any(host == d or host.endswith("." + d) for d in NOT_OFFICIAL)
 
@@ -775,7 +860,7 @@ def find_official_site(item: dict) -> str:
 
 def find_site_by_search(item: dict) -> str:
     name = item.get("name", "")
-    words = re.findall(r"[A-Za-z0-9]+", name)
+    words = [w for w in re.findall(r"[A-Za-z0-9]+", re.sub(r"\([^)]*\)", " ", name)) if w.lower() not in GENERIC_NAME_WORDS]
     token = words[0].lower() if words else ""
     hint = item.get("official_url") or ""
     if hint.startswith("http") and is_official_candidate(domain(hint)) and (not token or token in domain(hint).replace("-", "")):
@@ -1061,7 +1146,8 @@ def drop_unknown(text: str) -> str:
 
 
 # Домыслы модели, которые источники обычно не подтверждают
-UNLIMITED_RE = re.compile(r"без ограничени|безлимит|без лимит", re.IGNORECASE)
+UNLIMITED_WORDS = r"(?:без ограничени\w*|нет ограничени\w*|безлимит\w*|без лимит\w*|неограниченн\w*)"
+UNLIMITED_RE = re.compile(UNLIMITED_WORDS, re.IGNORECASE)
 RUSSIA_RE = re.compile(r"росси|\bрф\b", re.IGNORECASE)
 
 
@@ -1076,12 +1162,14 @@ def drop_claims(text: str, pattern: re.Pattern) -> str:
     return (head + " ".join(sents)).strip()
 
 
-UNLIMITED_PHRASE_RE = re.compile(r"\s*,?\s*(?:без ограничений|безлимит\w*|без лимитов)(?:\s+по\s+[^,.;]*)?", re.IGNORECASE)
+UNLIMITED_PAREN_RE = re.compile(r"\s*\(\s*" + UNLIMITED_WORDS + r"[^)]*\)", re.IGNORECASE)
+UNLIMITED_PHRASE_RE = re.compile(r"\s*,?\s*" + UNLIMITED_WORDS + r"(?:\s+по\s+[^,.;]*)?", re.IGNORECASE)
 
 
 def strip_unlimited(text: str) -> str:
-    """Вырезает саму фразу «без ограничений» (предложение остаётся)."""
-    return UNLIMITED_PHRASE_RE.sub("", str(text or "")).strip(" ,;")
+    """Вырезает саму фразу «без ограничений» (предложение остаётся), в том числе в скобках."""
+    text = UNLIMITED_PAREN_RE.sub("", str(text or ""))
+    return UNLIMITED_PHRASE_RE.sub("", text).strip(" ,;")
 
 
 def format_message(data: dict) -> str:
@@ -1136,7 +1224,8 @@ def format_message(data: dict) -> str:
         lines.append("<b>Подробности последних обновлений в деталях</b>")
         lines.append("")
         for d in data["details"]:
-            d_clean = drop_claims(drop_unknown(clean_src(d)), UNLIMITED_RE)
+            d_clean = re.sub(r"\*\*\s*([^*]+?)\s*\*\*\s*:", r"**\1:**", clean_src(d))  # «**Имя** :» -> «**Имя:**»
+            d_clean = drop_claims(drop_unknown(d_clean), UNLIMITED_RE)
             if len(re.sub(r"\*\*.*?\*\*", "", d_clean).strip()) < 15:
                 continue
             d_html = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", esc(d_clean))
@@ -1180,6 +1269,8 @@ def main() -> None:
 
     print("1. Поиск и парсинг страниц...")
     search_results = search_and_parse()
+    search_results = drop_seen_dev(search_results, state["seen"])
+    enrich_news(search_results)
     print(f"   Найдено {len(search_results)} результатов.")
     for r in search_results:
         print("  -", r.get("source"), "|", r.get("title", "")[:90], "|", r.get("url", "")[:80])
@@ -1226,6 +1317,13 @@ def main() -> None:
     data["items"] = capped[:6]
     if not data["items"]:
         print("Все найденные сервисы уже отправлялись ранее.")
+        return
+    generic = [it.get("name", "?") for it in data["items"] if is_generic_name(it.get("name", ""))]
+    if generic:
+        print(f"   Отсеяны карточки без названия бренда: {', '.join(generic)}")
+        data["items"] = [it for it in data["items"] if not is_generic_name(it.get("name", ""))]
+    if not data["items"]:
+        print("Нет карточек с названием бренда.")
         return
     print("2.5 Проверка условий на сайтах сервисов...")
     verify_items(data["items"])
