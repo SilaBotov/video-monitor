@@ -463,14 +463,17 @@ GNEWS_DEV = [
 
 def gnews_plan() -> list[tuple]:
     """(запрос, окно, язык, сколько материалов брать)"""
-    plan = [(q, "7d", "en", 5) for q in GNEWS_EN]
-    plan += [(q, "7d", "ru", 5) for q in GNEWS_RU]
-    plan += [(f"{b} video free credits", "7d", "en", 3) for b in GNEWS_BRANDS]
-    plan += [(q, f"{DEV_DAYS}d", "en", 5) for q in GNEWS_DEV]
+    # Пятый элемент: строгий ли фильтр на слова про видео. Для брендовых запросов он выключен:
+    # заголовок про Higgsfield или 1min.AI может не содержать слова «video», но новость всё равно важна.
+    plan = [(q, "7d", "en", 5, True) for q in GNEWS_EN]
+    plan += [(q, "7d", "ru", 5, True) for q in GNEWS_RU]
+    plan += [(f"{b} video free credits", "7d", "en", 3, False) for b in GNEWS_BRANDS]
+    plan += [(q, f"{DEV_DAYS}d", "en", 5, True) for q in GNEWS_DEV]
     return plan
 
 
-def search_gnews_query(q: str, win: str, lang: str, limit: int, seen_urls: set, seen_titles: set) -> list[dict]:
+def search_gnews_query(q: str, win: str, lang: str, limit: int, seen_urls: set, seen_titles: set,
+                       strict: bool = True) -> list[dict]:
     url = f"https://news.google.com/rss/search?q={requests.utils.quote(q + ' when:' + win)}&{GNEWS_LANGS[lang]}"
     # Google иногда отдаёт битую ленту (not well-formed): один повтор обычно помогает
     feed = None
@@ -497,7 +500,7 @@ def search_gnews_query(q: str, win: str, lang: str, limit: int, seen_urls: set, 
         if not link or link in seen_urls:
             dups += 1
             continue
-        if is_junk(title) or not is_relevant(title, summary):
+        if is_junk(title) or (strict and not is_relevant(title, summary)):
             junk += 1
             continue
         if is_roundup(title):
@@ -540,7 +543,8 @@ def search_and_parse() -> list[dict]:
     seen_titles = set()
 
     # 1. Google News RSS (самые свежие пресс-релизы и новости): английские и русские запросы + запросы по брендам
-    buckets = [search_gnews_query(q, win, lang, limit, seen_urls, seen_titles) for q, win, lang, limit in gnews_plan()]
+    buckets = [search_gnews_query(q, win, lang, limit, seen_urls, seen_titles, strict)
+               for q, win, lang, limit, strict in gnews_plan()]
     gn = interleave(buckets)
     print(f"   Google News: всего материалов {len(gn)}")
     results += gn
@@ -873,7 +877,46 @@ def find_official_site(item: dict) -> str:
     for pattern, url in KNOWN_SITES:
         if re.search(pattern, low):
             return url
+    # название может быть самим адресом сайта (GoViral.im)
+    m = DOMAIN_NAME_RE.search(item.get("name", ""))
+    if m and is_official_candidate(m.group(1).lower()):
+        site = "https://" + m.group(1).lower()
+        if len(extract_page_text(site, max_chars=800)) > 150:
+            return site
+    # в статье, откуда пришла новость, обычно есть ссылка на сайт сервиса
+    site = site_from_article(item)
+    if site:
+        return site
     return find_site_by_search(item)
+
+
+DOMAIN_NAME_RE = re.compile(r"\b([A-Za-z0-9-]{2,}\.(?:ai|com|io|im|co|app|video|tv|net|org|so|dev|studio|me|xyz))\b", re.IGNORECASE)
+
+
+def site_from_article(item: dict) -> str:
+    """Ищет в статье, откуда пришла новость, ссылку на сайт сервиса."""
+    src = str(item.get("source_url") or item.get("url") or "")
+    words = [w for w in re.findall(r"[A-Za-z0-9]+", re.sub(r"\([^)]*\)", " ", item.get("name", "")))
+             if w.lower() not in GENERIC_NAME_WORDS]
+    token = words[0].lower() if words else ""
+    if len(token) < 4 or not src.startswith("http"):
+        return ""
+    try:
+        r = requests.get(src, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}, timeout=10)
+        r.raise_for_status()
+        soup = BeautifulSoup(r.text, "html.parser")
+    except Exception as e:
+        print(f"   Статья {src[:60]} не открылась: {e}")
+        return ""
+    for a in soup.find_all("a", href=True):
+        href = a["href"]
+        if not href.startswith("http"):
+            continue
+        host = domain(href)
+        if host and host != domain(src) and is_official_candidate(host) and token in host.replace("-", ""):
+            p = urlparse(href)
+            return f"{p.scheme}://{p.netloc}"
+    return ""
 
 
 def find_site_by_search(item: dict) -> str:
@@ -984,6 +1027,7 @@ def verify_items(items: list[dict]) -> None:
     """Для каждого сервиса пытаемся подтвердить условия по его официальному сайту."""
     for it in items:
         name = it.get("name", "")
+        it.setdefault("source_url", it.get("url", ""))
         old_notes = it.get("notes", "")
         if str(it.get("service_kind", "web")).strip().lower() == "open_source":
             # у открытого проекта нет сайта с тарифами: данные берутся из README на первом этапе
@@ -1016,6 +1060,66 @@ def verify_items(items: list[dict]) -> None:
             notes = [old_notes] + notes
         # если сайт проверен, заметка первого этапа могла противоречить данным сайта, поэтому берём только данные сайта
         it["notes"] = " ".join(n.strip() for n in notes if n)
+
+
+NEWS_VERIFY_PROMPT = """Ты извлекаешь условия бесплатного доступа AI-видеогенератора ТОЛЬКО из текстов статей о нём.
+Используй исключительно факты из предоставленных текстов. Если параметр не указан, пиши «не указано». Ничего не домысливай и не указывай страну происхождения.
+Если в текстах сказано, что бесплатного доступа нет и доступны только платные планы, укажи free_access «нет».
+Верни СТРОГО один JSON-объект:
+{
+  "free_access": "да|нет|не указано",
+  "free_limits": "бесплатные лимиты именно на ГЕНЕРАЦИЮ ВИДЕО: кредиты, секунды, генерации (кратко, по-русски). Если для видео не указано, напиши «для видео не указано»",
+  "quota_type": "daily|monthly|trial|rolling|не указано",
+  "resolution": "480p|720p|HD|Full HD|не указано",
+  "formats": "9:16, 16:9 или не указано",
+  "watermark": "есть|нет|не указано",
+  "modes": ["функции строго из списка: Image-to-Video, Start & End Frame, липсинк, нативный звук, Consistent Characters, Text-to-Video. Другие функции пиши кратко по-русски, без английских названий"],
+  "models": ["названия видеомоделей"],
+  "card_required": "да|нет|не указано",
+  "russia": "напрямую|через VPN|заблокирован|не указано"
+}"""
+
+FREE_HINT_RE = re.compile(r"credit|free|pric|plan|бесплат|тариф|кредит|цен", re.IGNORECASE)
+
+
+def verify_from_news(it: dict, results: list[dict]) -> None:
+    """Если сайт сервиса не подтвердил бесплатные условия на видео (например, у Suno они описаны не на главной),
+    читаем несколько новостных статей о сервисе и берём условия из них."""
+    name = it.get("name", "")
+    words = [w for w in re.findall(r"[A-Za-z0-9]+", re.sub(r"\([^)]*\)", " ", name)) if w.lower() not in GENERIC_NAME_WORDS]
+    brand = norm_name(words[0]) if words else ""
+    if len(brand) < 4:
+        return
+    cands = [r for r in results if r.get("source") in ("google_news", "ddg_news")
+             and brand in norm_name(r.get("title", "")) and not PRESS_RE.search(r.get("url", ""))]
+    urls: list[str] = []
+    for r in sorted(cands, key=lambda r: 0 if FREE_HINT_RE.search(r.get("title", "")) else 1):
+        if r["url"] not in urls:
+            urls.append(r["url"])
+    src = it.get("source_url")
+    if src and src not in urls and not PRESS_RE.search(src) and "github.com" not in src:
+        urls.insert(0, src)
+    parts = []
+    for u in urls[:5]:
+        t = extract_page_text(u, max_chars=2500)
+        if len(t) > 200:
+            parts.append(f"[{domain(u)}]\n{t}")
+        if len(parts) >= 3:
+            break
+    if not parts:
+        print(f"   {name}: статей о сервисе для проверки не нашлось")
+        return
+    try:
+        data = call_groq(NEWS_VERIFY_PROMPT, f"Сервис: {name}\n\n" + "\n\n".join(parts)[:7000], 1500)
+        time.sleep(3)
+    except Exception as e:
+        print(f"   Проверка '{name}' по новостям не удалась: {e}")
+        return
+    notes: list[str] = []
+    merge_site_data(it, data, notes)
+    it["notes"] = " ".join(n.strip() for n in notes if n)
+    print(f"   {name}: условия по статьям ({len(parts)} шт.): доступ={data.get('free_access')}, "
+          f"лимиты={str(data.get('free_limits'))[:80]}")
 
 
 ALLOWED_MODES = {"image-to-video", "start & end frame", "липсинк", "нативный звук", "consistent characters", "text-to-video"}
@@ -1364,6 +1468,12 @@ def main() -> None:
     if not data["items"]:
         print("Все найденные сервисы уже отправлялись ранее.")
         return
+
+    need = [it for it in data["items"] if not has_data(it)]
+    if need:
+        print(f"   Сайт не подтвердил бесплатный доступ, ищу условия в новостях: {', '.join(it.get('name', '?') for it in need)}")
+        for it in need:
+            verify_from_news(it, search_results)
 
     translate_items(data["items"])
     # У открытых проектов нет сайта с условиями, поэтому «доступно в России» там всегда домысел модели
