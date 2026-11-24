@@ -53,8 +53,8 @@ SYSTEM_PROMPT = """Ты — аналитик рынка бесплатных г�
    - web: работает напрямую в браузере на сайте сервиса;
    - api: платформа открыла бесплатный API с видеомоделью (нужен ключ, работает через код или готовые обёртки);
    - open_source: открытый проект, который запускается на своём компьютере или сервере и использует бесплатные модели (локально или через чужой бесплатный API).
-   Инструменты только через Discord или Telegram-ботов исключаются.
-2. Есть бесплатный тариф или триал: стартовые кредиты при регистрации, ежедневно возобновляемые квоты или безлимитные демо-режимы. Включай сервис при ЛЮБОМ бесплатном доступе, даже ограниченном. Привязку банковской карты не считай препятствием: если источник говорит, требуется ли она, укажи это в notes.
+   Инструменты только через Discord или Telegram-ботов исключаются. Видеофункции внутри музыкальных, дизайнерских и других платформ (например, Suno Visuals: клипы к песням) тоже подходят: они создают видео по запросу пользователя.
+2. Бесплатный доступ: стартовые кредиты при регистрации, ежедневно возобновляемые квоты, триал или демо. Включай сервис при ЛЮБОМ бесплатном доступе, даже ограниченном. Если материал о запуске нового видеогенератора ничего не говорит о бесплатном доступе, это НЕ причина отказа: бесплатные условия проверит следующий этап по официальному сайту (в таком случае оставь «не указано» в полях лимитов). Отказывай, только если материал прямо называет доступ платным. Привязку банковской карты не считай препятствием: если источник говорит, требуется ли она, укажи это в notes.
 3. Это реальный запуск или изменение лимитов/условий, а не обзор, рейтинг или реклама.
 
 ЧТО ФИКСИРОВАТЬ (только если это прямо указано в источниках):
@@ -92,7 +92,7 @@ SYSTEM_PROMPT = """Ты — аналитик рынка бесплатных г�
 - Не пиши «без ограничений» и «безлимит», если источник прямо не говорит об отсутствии лимитов на количество генераций.
 - Если источник — платный пресс-релиз или рекламный текст (например, businessinsider.com/news/stocks, prnewswire, globenewswire), добавь в notes: «заявление самого сервиса, не проверено».
 - Не повторяй сервисы из списка уже отправленных, если нет СУЩЕСТВЕННЫХ изменений (лимиты, триал, условия, режимы, модели).
-- Если ничего подходящего нет, верни {"has_news": false}.
+- Если ничего подходящего нет, верни {"has_news": false, "reason": "одним-двумя предложениями: какие 2-3 ближайших кандидата из новостей ты рассмотрел и почему отклонил"}.
 - В "details" — по абзацу (3-5 предложений) на каждый сервис: что это, условия, что изменилось. Стиль аналитического отчёта.
 
 Ответ верни СТРОГО одним JSON-объектом без пояснений и без markdown-ограждений:
@@ -650,6 +650,10 @@ LAUNCH_RE = re.compile(
 )
 
 
+# Платные пресс-релизы: сайты изданий отвечают 402, а сам текст рекламный
+PRESS_RE = re.compile(r"/press-release/|einpresswire|prnewswire|globenewswire|businesswire|accesswire|newsfile", re.IGNORECASE)
+
+
 def enrich_news(results: list[dict], limit: int = 5, chars: int = 600) -> None:
     """Заголовки новостей редко говорят про бесплатные условия. Для первых новостей о запусках читаем начало статьи.
     Статьи про один и тот же сервис (например, десять статей про Suno) читаем один раз."""
@@ -658,7 +662,8 @@ def enrich_news(results: list[dict], limit: int = 5, chars: int = 600) -> None:
     for r in results:
         if n >= limit:
             break
-        if r.get("source") not in ("google_news", "ddg_news") or not LAUNCH_RE.search(r.get("title", "")):
+        if r.get("source") not in ("google_news", "ddg_news") or not LAUNCH_RE.search(r.get("title", "")) \
+                or PRESS_RE.search(r.get("url", "")):
             continue
         brand = norm_name((r.get("title", "").split() or [""])[0])
         if brand in done_brands:
@@ -711,6 +716,8 @@ SOURCE_LABELS = {
 # Новости идут первыми, источники разработчиков и справочные страницы в конце
 CONTEXT_ORDER = ("google_news", "ddg_news", "github", "hn", "devto", "ddg_web")
 DEV_SOURCES = ("github", "hn", "devto")
+# Сколько новостей про один и тот же сервис попадает в контекст (десять статей про Suno занимают всё место)
+BRAND_CAP = 3
 
 
 def build_context(search_results: list[dict], budget: int = CONTEXT_BUDGET) -> str:
@@ -725,14 +732,25 @@ def build_context(search_results: list[dict], budget: int = CONTEXT_BUDGET) -> s
     taken: dict[str, int] = {}
     parts, used, i = [], 0, 0
     skipped: list[tuple] = []
+    brand_count: dict[str, int] = {}
     done = False
     while not done and any(i < len(groups[g]) for g in order):
         for g in order:
             if i >= len(groups[g]):
                 continue
             r = groups[g][i]
+            if g in ("google_news", "ddg_news"):
+                # не больше BRAND_CAP новостей про один и тот же сервис (по первому слову заголовка)
+                brand = norm_name((str(r["title"]).split() or [""])[0])
+                if brand and brand not in GENERIC_NAME_WORDS:
+                    if brand_count.get(brand, 0) >= BRAND_CAP:
+                        continue
+                    brand_count[brand] = brand_count.get(brand, 0) + 1
             kind = SOURCE_LABELS.get(r.get("source"), "СПРАВОЧНАЯ СТРАНИЦА (не новость)")
-            part = f"[{kind}] {r['title']}\nURL: {r['url']}\nСниппет: {str(r['snippet'])[:300]}"
+            snip = str(r["snippet"])[:300]
+            if norm_name(snip).startswith(norm_name(r["title"])[:40]):
+                snip = ""  # сниппет Google News часто просто повторяет заголовок
+            part = f"[{kind}] {r['title']}\nURL: {r['url']}" + (f"\nСниппет: {snip}" if snip else "")
             if r.get("page_text"):
                 part += f"\nТекст со страницы:\n{r['page_text'][:800]}"
             bucket = "dev" if g in DEV_SOURCES else ("web" if g == "ddg_web" else None)
