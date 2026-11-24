@@ -2,7 +2,9 @@
 """
 Мониторинг бесплатных генераторов видео (веб-сервисы, бесплатные API, открытые проекты) -> Telegram.
 Версия с Groq API (бесплатно, без карты, работает в РФ).
-Поиск: Google News RSS + DuckDuckGo News/Web + Hacker News + GitHub + dev.to -> анализ через Groq.
+Поиск: Google News RSS (en + ru + запросы по брендам) + DuckDuckGo News/Web + Hacker News + GitHub + dev.to -> анализ через Groq.
+Запуск: python monitor.py            (боевой)
+        python monitor.py --dry-run  (весь пайплайн, но без отправки в Telegram и без записи state.json)
 """
 import json
 import os
@@ -27,6 +29,7 @@ from openai import OpenAI
 STATE_FILE = Path(__file__).with_name("state.json")
 GROQ_MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b")
 GROQ_BASE_URL = "https://api.groq.com/openai/v1"
+DRY_RUN = "--dry-run" in sys.argv or os.environ.get("DRY_RUN") == "1"
 # False: сервисы, найденные только обычным веб-поиском (лендинги, каталоги, рейтинги), в пост не попадают.
 # Новостью считаются только материалы из Google News, новостного поиска DuckDuckGo и источников для разработчиков
 # (Hacker News, GitHub, dev.to). Поставь True, чтобы вернуть прежнее поведение.
@@ -37,6 +40,10 @@ DEV_SOURCES_ENABLED = True
 DEV_DAYS = 30
 # Сколько символов результатов поиска отправляется в модель. Если Groq отвечает 413/429, уменьши до 8000-9000.
 CONTEXT_BUDGET = 11000
+# Какая доля контекста максимум отдаётся источникам для разработчиков (GitHub, HN, dev.to) и справочным страницам DuckDuckGo Web.
+# Остальное занимают новости, чтобы репозитории не вытесняли запуски сервисов.
+DEV_CONTEXT_SHARE = 0.33
+WEB_CONTEXT_SHARE = 0.10
 
 SYSTEM_PROMPT = """Ты — аналитик рынка бесплатных генераторов видео на основе ИИ.
 Задача: по предоставленным данным (результаты поиска и тексты страниц) составить отчёт о НОВЫХ платформах и ЗАМЕТНЫХ изменениях условий. Пиши на русском языке.
@@ -139,6 +146,26 @@ JUNK_RE = re.compile(
 
 def is_junk(title: str, snippet: str = "") -> bool:
     return bool(JUNK_RE.search(f"{title} {snippet}"))
+
+
+# Подборки, обзоры, инструкции и материалы про распознавание ИИ-видео: это не новости о запусках.
+# Проверяется только заголовок, и только для новостных источников (Google News, DuckDuckGo News).
+ROUNDUP_RE = re.compile(
+    r"\bbest\b|\btop[\s-]?\d+|\b\d+\s+(?:best|top|tools|ways|tips)\b|\bcompar(?:ed|ison|e)\b|\bvs\.?\b|\breviews?\b|\bhow to\b|\bways to\b"
+    r"|\bguide\b|\bpremiere\b|\bvideo editors?\b|\bspot a fake\b|\bcheck if\b|\bdeepfakes?\b"
+    r"|лучши[ехм]|\bтоп[\s-]?\d+|сравнени|\bобзор|рейтинг|подборк|как (?:проверить|отредактировать|сделать|выбрать)|дипфейк",
+    re.IGNORECASE,
+)
+
+
+def is_roundup(title: str) -> bool:
+    return bool(ROUNDUP_RE.search(title or ""))
+
+
+def title_key(title: str) -> str:
+    """Ключ для поиска одного и того же материала в разных изданиях: заголовок без « - Издание» и без пунктуации."""
+    t = re.sub(r"\s+[-–—|]\s+[^-–—|]{2,40}$", "", title or "")
+    return re.sub(r"\W+", " ", t.lower()).strip()
 
 
 VIDEO_RE = re.compile(
@@ -382,55 +409,127 @@ def search_dev_sources(seen_urls: set) -> list[dict]:
     return results
 
 
+# ---------- Google News ----------
+
+# hl/gl/ceid: язык и регион выдачи. Английские запросы в российской выдаче почти ничего не находят,
+# поэтому английские идут через en-US, русские через ru-RU.
+GNEWS_LANGS = {
+    "en": "hl=en-US&gl=US&ceid=US:en",
+    "ru": "hl=ru&gl=RU&ceid=RU:ru",
+}
+
+GNEWS_EN = [
+    "AI video generator free browser",
+    "Google NotebookLM update video",
+    "Adobe Firefly Video free",
+    "EaseMate AI video",
+    "new AI video platform launch free credits",
+    "free AI video generator launch",
+    "AI video generator rebrand",
+    "AI video generator launches free credits sign up",
+    "AI video studio launch free trial",
+    "AI music video generator launch free",
+    "AI lyric video generator launch",
+    "AI image to video web app launch free daily credits",
+]
+
+GNEWS_RU = [
+    "бесплатный генератор видео нейросеть запуск",
+    "нейросеть для видео бесплатно новый сервис",
+    "генератор видео ИИ бесплатные кредиты",
+    "ИИ видео доступно в России",
+]
+
+# Бренды под наблюдением: по каждому отдельный запрос. Так находятся новые функции и бесплатные лимиты у известных платформ.
+GNEWS_BRANDS = [
+    "Suno", "1min.AI", "Higgsfield", "Hedra", "Vidu", "Dreamina", "Kling", "Runway", "Pika",
+    "Luma Dream Machine", "Hailuo MiniMax", "Seedance", "Veo", "Sora",
+]
+
+# Запросы с расширенным окном (для API и открытых проектов)
+GNEWS_DEV = [
+    "free AI video generation API unlimited",
+    "open-source AI video generator free",
+    "free multimodal API video model launch",
+]
+
+
+def gnews_plan() -> list[tuple]:
+    """(запрос, окно, язык, сколько материалов брать)"""
+    plan = [(q, "7d", "en", 5) for q in GNEWS_EN]
+    plan += [(q, "7d", "ru", 5) for q in GNEWS_RU]
+    plan += [(f"{b} video free credits", "7d", "en", 3) for b in GNEWS_BRANDS]
+    plan += [(q, f"{DEV_DAYS}d", "en", 5) for q in GNEWS_DEV]
+    return plan
+
+
+def search_gnews_query(q: str, win: str, lang: str, limit: int, seen_urls: set, seen_titles: set) -> list[dict]:
+    url = f"https://news.google.com/rss/search?q={requests.utils.quote(q + ' when:' + win)}&{GNEWS_LANGS[lang]}"
+    try:
+        feed = feedparser.parse(url)
+    except Exception as e:
+        print(f"Ошибка Google News RSS '{q}': {e}")
+        return []
+    entries = feed.entries[:limit]
+    if not entries and getattr(feed, "bozo", 0):
+        print(f"   Google News [{lang}] '{q[:45]}': ошибка разбора ленты ({getattr(feed, 'bozo_exception', '')})")
+    out, junk, roundups, dups = [], 0, 0, 0
+    for entry in entries:
+        link = entry.get("link", "")
+        title = entry.get("title", "")
+        summary = clean_html(entry.get("summary", ""))
+        if not link or link in seen_urls:
+            dups += 1
+            continue
+        if is_junk(title) or not is_relevant(title, summary):
+            junk += 1
+            continue
+        if is_roundup(title):
+            roundups += 1
+            continue
+        key = title_key(title)
+        if key in seen_titles:
+            dups += 1
+            continue
+        seen_urls.add(link)
+        real_link = resolve_google_link(link)
+        if real_link != link and real_link in seen_urls:
+            dups += 1
+            continue
+        seen_urls.add(real_link)
+        seen_titles.add(key)
+        out.append({"title": title, "snippet": summary[:300], "url": real_link, "source": "google_news"})
+    print(f"   Google News [{lang}] '{q[:45]}': в выдаче {len(entries)}, добавлено {len(out)}, "
+          f"подборок {roundups}, нерелевантных {junk}, повторов {dups}")
+    time.sleep(0.5)
+    return out
+
+
+def interleave(buckets: list[list]) -> list:
+    """Берёт по одному материалу из каждого запроса по кругу, чтобы поздние запросы (бренды) не вытеснялись ранними."""
+    out, i = [], 0
+    while any(i < len(b) for b in buckets):
+        for b in buckets:
+            if i < len(b):
+                out.append(b[i])
+        i += 1
+    return out
+
+
 def search_and_parse() -> list[dict]:
     """Ищет в Google News RSS, DuckDuckGo News и Web, источниках разработчиков."""
     year = datetime.now().year
     results = []
     seen_urls = set()
+    seen_titles = set()
 
-    # 1. Google News RSS (Самые свежие пресс-релизы и новости, обновляется в реальном времени)
-    # Каждый запрос: (текст, окно). Для API и открытых проектов окно шире: такие запуски живут в новостях дольше.
-    news_queries = [(q, "7d") for q in [
-        "AI video generator free browser",
-        "Google NotebookLM update video",
-        "AI video generator Russia available",
-        "Adobe Firefly Video free",
-        "EaseMate AI video",
-        "new AI video platform launch free credits",
-        "free AI video generator launch",
-        "AI video generator rebrand",
-        "AI video generator launches free credits sign up",
-        "AI video studio launch free trial",
-    ]] + [(q, f"{DEV_DAYS}d") for q in [
-        "free AI video generation API unlimited",
-        "open-source AI video generator free",
-        "free multimodal API video model launch",
-    ]]
-    for q, win in news_queries:
-        try:
-            url = f"https://news.google.com/rss/search?q={requests.utils.quote(q + ' when:' + win)}&hl=ru&gl=RU&ceid=RU:ru"
-            feed = feedparser.parse(url)
-            for entry in feed.entries[:5]:  # Берем топ-5 по каждому запросу
-                link = entry.get("link", "")
-                title = entry.get("title", "")
-                if not link or link in seen_urls or is_junk(title) or not is_relevant(title, clean_html(entry.get("summary", ""))):
-                    continue
-                seen_urls.add(link)
-                real_link = resolve_google_link(link)
-                if real_link in seen_urls and real_link != link:
-                    continue
-                seen_urls.add(real_link)
-                results.append({
-                    "title": title,
-                    "snippet": clean_html(entry.get("summary", ""))[:300],
-                    "url": real_link,
-                    "source": "google_news",
-                })
-            time.sleep(0.5)
-        except Exception as e:
-            print(f"Ошибка Google News RSS '{q}': {e}")
+    # 1. Google News RSS (самые свежие пресс-релизы и новости): английские и русские запросы + запросы по брендам
+    buckets = [search_gnews_query(q, win, lang, limit, seen_urls, seen_titles) for q, win, lang, limit in gnews_plan()]
+    gn = interleave(buckets)
+    print(f"   Google News: всего материалов {len(gn)}")
+    results += gn
 
-    # 2. DuckDuckGo News (Новостные статьи из СМИ и блогов)
+    # 2. DuckDuckGo News (новостные статьи из СМИ и блогов)
     ddg_news_queries = [
         f"new free AI video generator browser no credit card {year}",
         f"Google NotebookLM video generation update {year}",
@@ -440,26 +539,32 @@ def search_and_parse() -> list[dict]:
         f"open-source AI video generator free {year}",
     ]
     for q in ddg_news_queries:
+        added = roundups = 0
         try:
             with DDGS() as ddgs:
                 hits = ddg_call(ddgs.news, q, "w")
             for h in hits:
                 url = h.get("url", "")
-                if not url or url in seen_urls or is_junk(h.get("title", ""), h.get("body", "")) \
-                        or not is_relevant(h.get("title", ""), h.get("body", "")):
+                title = h.get("title", "")
+                body = h.get("body", "")
+                if not url or url in seen_urls or is_junk(title, body) or not is_relevant(title, body):
+                    continue
+                if is_roundup(title):
+                    roundups += 1
+                    continue
+                key = title_key(title)
+                if key in seen_titles:
                     continue
                 seen_urls.add(url)
-                results.append({
-                    "title": h.get("title", ""),
-                    "snippet": h.get("body", ""),
-                    "url": url,
-                    "source": "ddg_news",
-                })
+                seen_titles.add(key)
+                results.append({"title": title, "snippet": body, "url": url, "source": "ddg_news"})
+                added += 1
+            print(f"   DDG News '{q[:45]}': в выдаче {len(hits)}, добавлено {added}, подборок {roundups}")
             time.sleep(1)
         except Exception as e:
             print(f"Ошибка DuckDuckGo News '{q}': {e}")
 
-    # 3. DuckDuckGo Web (Обычный поиск для полноты картины: форумы, обзоры)
+    # 3. DuckDuckGo Web (обычный поиск для полноты картины: форумы, обзоры)
     ddg_web_queries = [
         f'free AI video generator browser "no credit card" {year}',
         f'бесплатный ИИ генератор видео браузер "без карты" {year}',
@@ -535,17 +640,25 @@ SOURCE_LABELS = {
     "github": "РЕПОЗИТОРИЙ (GitHub)",
     "devto": "СТАТЬЯ РАЗРАБОТЧИКА (dev.to)",
 }
-CONTEXT_ORDER = ("github", "hn", "devto", "google_news", "ddg_news", "ddg_web")
+# Новости идут первыми, источники разработчиков и справочные страницы в конце
+CONTEXT_ORDER = ("google_news", "ddg_news", "github", "hn", "devto", "ddg_web")
+DEV_SOURCES = ("github", "hn", "devto")
 
 
 def build_context(search_results: list[dict], budget: int = CONTEXT_BUDGET) -> str:
-    """Собирает контекст для модели по кругу из разных источников, чтобы ни один не вытеснил остальные."""
+    """Собирает контекст для модели по кругу из разных источников.
+    Источники разработчиков и справочные страницы ограничены долей бюджета, остальное занимают новости."""
     groups: dict[str, list[dict]] = {}
     for r in search_results:
         groups.setdefault(r.get("source", ""), []).append(r)
     order = [g for g in CONTEXT_ORDER if g in groups] + [g for g in groups if g not in CONTEXT_ORDER]
+    caps = {"dev": int(budget * DEV_CONTEXT_SHARE), "web": int(budget * WEB_CONTEXT_SHARE)}
+    spent = {"dev": 0, "web": 0}
+    taken: dict[str, int] = {}
     parts, used, i = [], 0, 0
-    while any(i < len(groups[g]) for g in order):
+    skipped: list[tuple] = []
+    done = False
+    while not done and any(i < len(groups[g]) for g in order):
         for g in order:
             if i >= len(groups[g]):
                 continue
@@ -553,12 +666,29 @@ def build_context(search_results: list[dict], budget: int = CONTEXT_BUDGET) -> s
             kind = SOURCE_LABELS.get(r.get("source"), "СПРАВОЧНАЯ СТРАНИЦА (не новость)")
             part = f"[{kind}] {r['title']}\nURL: {r['url']}\nСниппет: {str(r['snippet'])[:300]}"
             if r.get("page_text"):
-                part += f"\nТекст со страницы:\n{r['page_text'][:1000]}"
+                part += f"\nТекст со страницы:\n{r['page_text'][:800]}"
+            bucket = "dev" if g in DEV_SOURCES else ("web" if g == "ddg_web" else None)
+            if bucket and spent[bucket] + len(part) > caps[bucket]:
+                skipped.append((g, part))
+                continue
             if used + len(part) > budget:
-                return "\n\n---\n\n".join(f"{n}. {p}" for n, p in enumerate(parts, 1))
+                done = True
+                break
             parts.append(part)
             used += len(part)
+            taken[g] = taken.get(g, 0) + 1
+            if bucket:
+                spent[bucket] += len(part)
         i += 1
+    # Если новостей мало и бюджет не исчерпан, добираем отложенные репозитории и справочные страницы
+    for g, part in skipped:
+        if used + len(part) > budget:
+            continue
+        parts.append(part)
+        used += len(part)
+        taken[g] = taken.get(g, 0) + 1
+    shown =", ".join(f"{g}: {taken.get(g, 0)} из {len(groups[g])}" for g in order)
+    print(f"   В контекст модели попало ({used} из {budget} символов): {shown}")
     return "\n\n---\n\n".join(f"{n}. {p}" for n, p in enumerate(parts, 1))
 
 
@@ -627,6 +757,11 @@ KNOWN_SITES = [
     (r"\bpika\b", "https://pika.art"),
     (r"\bluma\b", "https://lumalabs.ai"),
     (r"\bagnes\b", "https://agnes-ai.com"),
+    (r"\bsuno\b", "https://suno.com"),
+    (r"1min", "https://1min.ai"),
+    (r"higgsfield", "https://higgsfield.ai"),
+    (r"\bhedra\b", "https://www.hedra.com"),
+    (r"\bvidu\b", "https://www.vidu.com"),
 ]
 
 
@@ -925,10 +1060,36 @@ def drop_unknown(text: str) -> str:
     return " ".join(out)
 
 
+# Домыслы модели, которые источники обычно не подтверждают
+UNLIMITED_RE = re.compile(r"без ограничени|безлимит|без лимит", re.IGNORECASE)
+RUSSIA_RE = re.compile(r"росси|\bрф\b", re.IGNORECASE)
+
+
+def drop_claims(text: str, pattern: re.Pattern) -> str:
+    """Удаляет предложения, подпадающие под шаблон. Жирный заголовок абзаца («**Название:**») сохраняется."""
+    text = str(text or "")
+    head = ""
+    m = re.match(r"\s*(\*\*.+?\*\*)\s*(.*)", text, re.DOTALL)
+    if m:
+        head, text = m.group(1) + " ", m.group(2)
+    sents = [s for s in re.split(r"(?<=[.!?])\s+", text) if s.strip() and not pattern.search(s)]
+    return (head + " ".join(sents)).strip()
+
+
+UNLIMITED_PHRASE_RE = re.compile(r"\s*,?\s*(?:без ограничений|безлимит\w*|без лимитов)(?:\s+по\s+[^,.;]*)?", re.IGNORECASE)
+
+
+def strip_unlimited(text: str) -> str:
+    """Вырезает саму фразу «без ограничений» (предложение остаётся)."""
+    return UNLIMITED_PHRASE_RE.sub("", str(text or "")).strip(" ,;")
+
+
 def format_message(data: dict) -> str:
     lines = [f"<b>{esc(data.get('headline', 'Свежие изменения в условиях бесплатных видеогенераторов'))}</b>", ""]
     if data.get("summary"):
-        lines += [esc(drop_unknown(clean_src(data["summary"]))), ""]
+        summary = strip_unlimited(drop_unknown(clean_src(data["summary"])))
+        if summary:
+            lines += [esc(summary), ""]
 
     for it in data.get("items", []):
         change = it.get("change", "new")
@@ -946,7 +1107,9 @@ def format_message(data: dict) -> str:
         if it.get("change") == "updated" and str(it.get("what_changed", "")).strip():
             lines.append(f"📌 Изменилось: {esc(clean_src(it['what_changed']).strip())}")
         if str(it.get("free_limits", "")).strip().lower() not in ("", "не указано", "для видео не указано"):
-            lines.append(f"🎁 {esc(it.get('free_limits'))}")
+            limits = strip_unlimited(it.get("free_limits"))
+            if limits:
+                lines.append(f"🎁 {esc(limits)}")
         quota = {"daily": "ежедневное обновление", "trial": "разовый триал", "rolling": "скользящие циклы", "monthly": "ежемесячное обновление"}
         specs = []
         if it.get("quota_type") and it["quota_type"] != "не указано":
@@ -964,14 +1127,16 @@ def format_message(data: dict) -> str:
         if as_list(it.get("models")):
             lines.append("🤖 " + esc(", ".join(dedupe_models(as_list(it["models"])))))
         if it.get("notes"):
-            lines.append(f"ℹ️ {esc(clean_src(it['notes']))}")
+            note = drop_claims(clean_src(it["notes"]), UNLIMITED_RE)
+            if note:
+                lines.append(f"ℹ️ {esc(note)}")
         lines.append("")
 
     if data.get("details"):
         lines.append("<b>Подробности последних обновлений в деталях</b>")
         lines.append("")
         for d in data["details"]:
-            d_clean = drop_unknown(clean_src(d))
+            d_clean = drop_claims(drop_unknown(clean_src(d)), UNLIMITED_RE)
             if len(re.sub(r"\*\*.*?\*\*", "", d_clean).strip()) < 15:
                 continue
             d_html = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", esc(d_clean))
@@ -1010,7 +1175,7 @@ def send_telegram(text: str) -> None:
 
 
 def main() -> None:
-    print("Запуск мониторинга...")
+    print("Запуск мониторинга..." + (" (dry-run: без отправки и без записи истории)" if DRY_RUN else ""))
     state = load_state()
 
     print("1. Поиск и парсинг страниц...")
@@ -1037,6 +1202,10 @@ def main() -> None:
         return
 
     seen_names = {s.get("name", "").strip().lower() for s in state["seen"]}
+    already = [it.get("name", "?") for it in data["items"]
+               if it.get("change") != "updated" and it.get("name", "").strip().lower() in seen_names]
+    if already:
+        print(f"   Уже отправлялись ранее (по названию): {', '.join(already)}")
     data["items"] = [
         it for it in data["items"]
         if it.get("change") == "updated" or it.get("name", "").strip().lower() not in seen_names
@@ -1062,6 +1231,12 @@ def main() -> None:
     verify_items(data["items"])
 
     seen_domains = {s["domain"] for s in state["seen"] if s["domain"] and is_official_candidate(s["domain"])}
+    skipped_domain = [it.get("name", "?") for it in data["items"]
+                      if it.get("change") != "updated" and (
+                          domain(it.get("url", "")) in seen_domains
+                          or it.get("name", "").strip().lower() in seen_names)]
+    if skipped_domain:
+        print(f"   Отсеяны по домену уже отправленных: {', '.join(skipped_domain)}")
     data["items"] = [
         it for it in data["items"]
         if it.get("change") == "updated" or (
@@ -1075,6 +1250,10 @@ def main() -> None:
         return
 
     translate_items(data["items"])
+    # У открытых проектов нет сайта с условиями, поэтому «доступно в России» там всегда домысел модели
+    for it in data["items"]:
+        if str(it.get("service_kind", "web")).strip().lower() == "open_source" and it.get("notes"):
+            it["notes"] = drop_claims(it["notes"], RUSSIA_RE)
     empty = [it.get("name", "?") for it in data["items"] if not has_data(it)]
     if empty:
         print(f"   Пропущены сервисы без данных об условиях: {', '.join(empty)}")
@@ -1085,8 +1264,13 @@ def main() -> None:
     print("2.7 Обновление текста отчёта по проверенным данным...")
     rewrite_report(data)
 
+    message = format_message(data)
+    if DRY_RUN:
+        print("3. Dry-run: сообщение в Telegram не отправляется. Готовый текст:\n")
+        print(message)
+        return
     print("3. Отправка в Telegram...")
-    send_telegram(format_message(data))
+    send_telegram(message)
 
     today = datetime.now().strftime("%Y-%m-%d")
     for it in data["items"]:
