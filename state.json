@@ -178,6 +178,26 @@
       "name": "YVD",
       "domain": "yvd.io",
       "date": "2026-11-24"
+    },
+    {
+      "name": "Claude Code Video Toolkit",
+      "domain": "github.com",
+      "date": "2026-11-25"
+    },
+    {
+      "name": "Aisma",
+      "domain": "api.aisma.ai",
+      "date": "2026-11-25"
+    },
+    {
+      "name": "Suno Visuals",
+      "domain": "suno.com",
+      "date": "2026-11-25"
+    },
+    {
+      "name": "AniFlow",
+      "domain": "github.com",
+      "date": "2026-11-25"
     }
   ]
 }
