@@ -213,6 +213,11 @@
       "name": "MusicLab",
       "domain": "musiclab.vip",
       "date": "2026-11-26"
+    },
+    {
+      "name": "Google Vids",
+      "domain": "workspace.google.com",
+      "date": "2026-11-27"
     }
   ]
 }
