@@ -218,6 +218,16 @@
       "name": "Google Vids",
       "domain": "workspace.google.com",
       "date": "2026-11-27"
+    },
+    {
+      "name": "ViddieCreator",
+      "domain": "github.com",
+      "date": "2026-11-27"
+    },
+    {
+      "name": "Mosael",
+      "domain": "github.com",
+      "date": "2026-11-27"
     }
   ]
 }
