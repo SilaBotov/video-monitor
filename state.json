@@ -288,6 +288,21 @@
       "name": "Sora",
       "domain": "sora.com",
       "date": "2026-11-30"
+    },
+    {
+      "name": "aigent‑talking‑head",
+      "domain": "github.com",
+      "date": "2026-11-30"
+    },
+    {
+      "name": "AI‑Youtube‑Shorts‑Generator",
+      "domain": "github.com",
+      "date": "2026-11-30"
+    },
+    {
+      "name": "Viddo AI",
+      "domain": "viddo.ai",
+      "date": "2026-11-30"
     }
   ]
 }
