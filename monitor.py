@@ -64,7 +64,8 @@ SYSTEM_PROMPT = """Ты — аналитик рынка бесплатных г�
 - Бесплатное разрешение: 480p, 720p, HD, Full HD.
 - Водяные знаки на бесплатном тарифе: есть или нет.
 - Режимы: Image-to-Video, Start & End Frame, ИИ-липсинк, нативный звук/речь, Consistent Characters.
-- Флагманские модели внутри платформы: Kling, Sora, Veo, Seedance, Wan, MiniMax и аналогичные новые.
+- Флагманские модели внутри платформы: Kling, Veo, Seedance, Wan, MiniMax и аналогичные новые.
+- Sora (OpenAI) закрыта: приложение 26.04.2026, API 24.09.2026. Не создавай карточку Sora и не называй её доступной. Open-Sora — другой проект, на него это правило не распространяется.
 - Доступность в России (напрямую, через VPN, заблокирован) — только если источник это говорит.
 
 СПЕЦИАЛЬНЫЙ ТРИГГЕР — Google NotebookLM:
@@ -195,6 +196,11 @@ DEV_VIDEO_RE = re.compile(r"\bvideos?\b|видео|text[\s-]to[\s-]video|\bsora\
 def is_relevant_dev(title: str, snippet: str = "") -> bool:
     """Для источников разработчиков фильтр строже: должно быть слово video (иначе заходит весь мусор про агентов и редакторы)."""
     return bool(DEV_VIDEO_RE.search(f"{title} {snippet}"))
+
+
+# Закрытые сервисы: в карточки и списки моделей не попадают.
+# Sora закрыта OpenAI (приложение 26.04.2026, API 24.09.2026). Open-Sora и SoraNova под шаблон не подходят.
+DEAD_RE = re.compile(r"(?<![\w-])sora(?![a-z])", re.IGNORECASE)
 
 
 def as_list(v) -> list:
@@ -450,7 +456,7 @@ GNEWS_RU = [
 # Бренды под наблюдением: по каждому отдельный запрос. Так находятся новые функции и бесплатные лимиты у известных платформ.
 GNEWS_BRANDS = [
     "Suno", "1min.AI", "Higgsfield", "Hedra", "Vidu", "Dreamina", "Kling", "Runway", "Pika",
-    "Luma Dream Machine", "Hailuo MiniMax", "Seedance", "Veo", "Sora",
+    "Luma Dream Machine", "Hailuo MiniMax", "Seedance", "Veo",
 ]
 
 # Запросы с расширенным окном (для API и открытых проектов)
@@ -855,7 +861,6 @@ KNOWN_SITES = [
     (r"\bgemini\b|\bveo\b|\bomni\b", "https://gemini.google.com"),
     (r"notebook\s?lm", "https://notebooklm.google.com"),
     (r"google vids|\bvids\b", "https://workspace.google.com/products/vids"),
-    (r"\bsora\b", "https://sora.com"),
     (r"firefly", "https://firefly.adobe.com"),
     (r"\bkling\b", "https://klingai.com"),
     (r"\brunway\b", "https://runwayml.com"),
@@ -1254,7 +1259,12 @@ def clean_src(text: str) -> str:
     return SRC_MID_RE.sub(lambda m: ", " if m.group(0).lstrip().startswith(",") else " ", text)
 
 
-UNKNOWN_RE = re.compile(r"не указан|не раскрыт|не уточнен|отсутству|нет (?:данных|информации)|неизвестн", re.IGNORECASE)
+# Слово «отсутствует» само по себе не повод вырезать фразу: «отсутствие водяных знаков» — полезный факт
+UNKNOWN_RE = re.compile(
+    r"не указан|не раскрыт|не уточнен|нет (?:данных|информации)|неизвестн|"
+    r"(?:информаци\w+|данные|сведения) (?:\w+ ){0,3}отсутству|отсутству\w+ (?:информаци|данны|сведени)",
+    re.IGNORECASE,
+)
 
 
 def drop_unknown(text: str) -> str:
@@ -1292,6 +1302,58 @@ def strip_unlimited(text: str) -> str:
     """Вырезает саму фразу «без ограничений» (предложение остаётся), в том числе в скобках."""
     text = UNLIMITED_PAREN_RE.sub("", str(text or ""))
     return UNLIMITED_PHRASE_RE.sub("", text).strip(" ,;")
+
+
+def fallback_detail(it: dict) -> str:
+    """Абзац из данных карточки, если модель его не написала."""
+    parts = []
+    if it.get("change") == "updated" and str(it.get("what_changed", "")).strip():
+        parts.append(str(it["what_changed"]))
+    limits = str(it.get("free_limits", "")).strip()
+    if limits.lower() not in ("", "не указано", "для видео не указано"):
+        parts.append(f"Бесплатно: {limits}")
+    elif str(it.get("free_access", "")).strip().lower() == "да":
+        parts.append("Есть бесплатный доступ")
+    if as_list(it.get("modes")):
+        parts.append("Режимы: " + ", ".join(as_list(it["modes"])))
+    if as_list(it.get("models")):
+        parts.append("Модели: " + ", ".join(dedupe_models(as_list(it["models"]))))
+    if not parts and str(it.get("notes", "")).strip():
+        parts.append(str(it["notes"]))
+    if not parts:
+        return ""
+    return f"**{it.get('name', '')}:** " + " ".join(p.strip().rstrip(".") + "." for p in parts)
+
+
+def is_usable_detail(text: str) -> bool:
+    """Останется ли от абзаца что-то после чистки."""
+    cleaned = drop_claims(drop_unknown(clean_src(text)), UNLIMITED_RE)
+    return len(re.sub(r"\*\*.*?\*\*", "", cleaned).strip()) >= 15
+
+
+def complete_details(data: dict) -> None:
+    """Гарантирует по абзацу на каждый сервис из карточек, в том же порядке."""
+    items = data.get("items", [])
+    keys = [norm_name(re.sub(r"\([^)]*\)", " ", str(it.get("name", "")))) for it in items]
+    found: dict[int, str] = {}
+    for d in data.get("details") or []:
+        head = re.match(r"\s*\*\*(.+?)\*\*", str(d))
+        if not head or not is_usable_detail(str(d)):
+            continue
+        title = norm_name(head.group(1))
+        # самое длинное совпавшее название: абзац про «Vidu Pro» не должен достаться карточке «Vidu»
+        matches = [i for i, k in enumerate(keys) if k and k in title]
+        if matches:
+            found.setdefault(max(matches, key=lambda i: len(keys[i])), str(d))
+    details = []
+    for i, it in enumerate(items):
+        text = found.get(i)
+        if not text:
+            print(f"   {it.get('name', '?')}: абзац от модели не получен, собираю из карточки")
+            text = fallback_detail(it)
+        if text:
+            details.append(text)
+    data["details"] = details
 
 
 def format_message(data: dict) -> str:
@@ -1447,6 +1509,13 @@ def main() -> None:
     if not data["items"]:
         print("Нет карточек с названием бренда.")
         return
+    dead = [it.get("name", "?") for it in data["items"] if DEAD_RE.search(it.get("name", ""))]
+    if dead:
+        print(f"   Отсеяны закрытые сервисы: {', '.join(dead)}")
+        data["items"] = [it for it in data["items"] if not DEAD_RE.search(it.get("name", ""))]
+    if not data["items"]:
+        print("Остались только закрытые сервисы, публиковать нечего.")
+        return
     print("2.5 Проверка условий на сайтах сервисов...")
     verify_items(data["items"])
 
@@ -1487,8 +1556,11 @@ def main() -> None:
     if not data["items"]:
         print("Нет сервисов с подтверждёнными данными для публикации.")
         return
+    for it in data["items"]:
+        it["models"] = [m for m in as_list(it.get("models")) if not DEAD_RE.search(m)]
     print("2.7 Обновление текста отчёта по проверенным данным...")
     rewrite_report(data)
+    complete_details(data)
 
     message = format_message(data)
     if DRY_RUN:
