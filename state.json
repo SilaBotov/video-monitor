@@ -303,6 +303,16 @@
       "name": "Viddo AI",
       "domain": "viddo.ai",
       "date": "2026-11-30"
+    },
+    {
+      "name": "Creatify",
+      "domain": "creatify.ai",
+      "date": "2026-12-01"
+    },
+    {
+      "name": "Meta AI Video Generator",
+      "domain": "ai.meta.com",
+      "date": "2026-12-01"
     }
   ]
 }
