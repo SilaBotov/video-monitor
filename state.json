@@ -313,6 +313,21 @@
       "name": "Meta AI Video Generator",
       "domain": "ai.meta.com",
       "date": "2026-12-01"
+    },
+    {
+      "name": "VideoTempo",
+      "domain": "videotempo.com",
+      "date": "2026-12-02"
+    },
+    {
+      "name": "Velorn",
+      "domain": "github.com",
+      "date": "2026-12-02"
+    },
+    {
+      "name": "MagicShot AI Brand Studio",
+      "domain": "magicshot.ai",
+      "date": "2026-12-02"
     }
   ]
 }
