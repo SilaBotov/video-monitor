@@ -393,6 +393,21 @@
       "name": "MagicShot",
       "domain": "magicshot.ai",
       "date": "2026-12-11"
+    },
+    {
+      "name": "HappyWan AI Video Model",
+      "domain": "happywan.com",
+      "date": "2026-12-12"
+    },
+    {
+      "name": "ImagineArt CLI",
+      "domain": "github.com",
+      "date": "2026-12-12"
+    },
+    {
+      "name": "Grok Imagine AI",
+      "domain": "grok.com",
+      "date": "2026-12-12"
     }
   ]
 }
