@@ -331,15 +331,24 @@
       "date": "2026-12-12"
     },
     {
-      "name": "Grok Imagine AI",
-      "domain": "grok.com",
-      "date": "2026-12-12"
-    },
-    {
       "name": "MagicShot",
       "domain": "magicshot.ai",
       "date": "2026-12-13",
       "locked": true
+    },
+    {
+      "name": "Grok Imagine AI",
+      "domain": "grok.com",
+      "date": "2026-12-14",
+      "sig": {
+        "nums": [],
+        "models": [],
+        "modes": [
+          "image-to-video"
+        ],
+        "quota": "не указано",
+        "access": "free"
+      }
     }
   ]
 }
