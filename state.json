@@ -1,19 +1,9 @@
 {
   "seen": [
     {
-      "name": "Google Vids (Gemini Omni 1.1)",
-      "domain": "news.google.com",
-      "date": "2026-11-04"
-    },
-    {
       "name": "Google NotebookLM",
       "domain": "news.google.com",
       "date": "2026-11-04"
-    },
-    {
-      "name": "AIVideoFree",
-      "domain": "markets.businessinsider.com",
-      "date": "2026-11-05"
     },
     {
       "name": "Seedance 2.0",
@@ -78,7 +68,8 @@
     {
       "name": "AIVideoFree",
       "domain": "aivideofree.com",
-      "date": "2026-11-07"
+      "date": "2026-11-07",
+      "locked": true
     },
     {
       "name": "VideoGen",
@@ -86,33 +77,9 @@
       "date": "2026-11-07"
     },
     {
-      "name": "Google Vids",
-      "domain": "workspace.google.com",
-      "date": "2026-11-10",
-      "sig": {
-        "nums": [],
-        "models": []
-      }
-    },
-    {
-      "name": "Agnes Video Generator",
-      "domain": "github.com",
-      "date": "2026-11-11"
-    },
-    {
-      "name": "Agnes AI Video Suite (EchoSync)",
-      "domain": "github.com",
-      "date": "2026-11-11"
-    },
-    {
       "name": "FreeShortVideoStudio",
       "domain": "github.com",
       "date": "2026-11-11"
-    },
-    {
-      "name": "ArcReel",
-      "domain": "github.com",
-      "date": "2026-11-12"
     },
     {
       "name": "Nomi",
@@ -130,11 +97,6 @@
       "date": "2026-11-14"
     },
     {
-      "name": "YVD",
-      "domain": "yvd.io",
-      "date": "2026-11-14"
-    },
-    {
       "name": "free-ai-video-generator",
       "domain": "github.com",
       "date": "2026-11-14"
@@ -145,19 +107,10 @@
       "date": "2026-11-15"
     },
     {
-      "name": "YVD",
-      "domain": "yvd.io",
-      "date": "2026-11-16"
-    },
-    {
       "name": "ArcReel",
       "domain": "github.com",
-      "date": "2026-11-16"
-    },
-    {
-      "name": "ArcReel",
-      "domain": "github.com",
-      "date": "2026-11-18"
+      "date": "2026-11-18",
+      "locked": true
     },
     {
       "name": "AI Content Studio",
@@ -172,12 +125,8 @@
     {
       "name": "Agnes Video Generator",
       "domain": "github.com",
-      "date": "2026-11-23"
-    },
-    {
-      "name": "YVD",
-      "domain": "yvd.io",
-      "date": "2026-11-24"
+      "date": "2026-11-23",
+      "locked": true
     },
     {
       "name": "Claude Code Video Toolkit",
@@ -217,7 +166,8 @@
     {
       "name": "Google Vids",
       "domain": "workspace.google.com",
-      "date": "2026-11-27"
+      "date": "2026-11-27",
+      "locked": true
     },
     {
       "name": "ViddieCreator",
@@ -325,11 +275,6 @@
       "date": "2026-12-02"
     },
     {
-      "name": "MagicShot AI Brand Studio",
-      "domain": "magicshot.ai",
-      "date": "2026-12-02"
-    },
-    {
       "name": "Magi-2",
       "domain": "magie2.com",
       "date": "2026-12-03"
@@ -360,11 +305,6 @@
       "date": "2026-12-06"
     },
     {
-      "name": "YVD",
-      "domain": "yvd.io",
-      "date": "2026-12-06"
-    },
-    {
       "name": "CreativeClaw",
       "domain": "creativeclaw.co",
       "date": "2026-12-08"
@@ -375,24 +315,10 @@
       "date": "2026-12-08"
     },
     {
-      "name": "MagicShot AI",
-      "domain": "magicshot.ai",
-      "date": "2026-12-10"
-    },
-    {
       "name": "YVD",
       "domain": "yvd.io",
-      "date": "2026-12-10"
-    },
-    {
-      "name": "MagicShot",
-      "domain": "magicshot.ai",
-      "date": "2026-12-10"
-    },
-    {
-      "name": "MagicShot",
-      "domain": "magicshot.ai",
-      "date": "2026-12-11"
+      "date": "2026-12-10",
+      "locked": true
     },
     {
       "name": "HappyWan AI Video Model",
@@ -412,12 +338,8 @@
     {
       "name": "MagicShot",
       "domain": "magicshot.ai",
-      "date": "2026-12-13"
-    },
-    {
-      "name": "MagicShot",
-      "domain": "magicshot.ai",
-      "date": "2026-12-13"
+      "date": "2026-12-13",
+      "locked": true
     }
   ]
 }

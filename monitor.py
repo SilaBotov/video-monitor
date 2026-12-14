@@ -44,6 +44,8 @@ CONTEXT_BUDGET = 11000
 # Остальное занимают новости, чтобы репозитории не вытесняли запуски сервисов.
 DEV_CONTEXT_SHARE = 0.33
 WEB_CONTEXT_SHARE = 0.10
+# Сколько последних записей истории хранить: state.json не должен расти бесконечно.
+MAX_SEEN = 1000
 
 SYSTEM_PROMPT = """Ты — аналитик рынка бесплатных генераторов видео на основе ИИ.
 Задача: по предоставленным данным (результаты поиска и тексты страниц) составить отчёт о НОВЫХ платформах и ЗАМЕТНЫХ изменениях условий. Пиши на русском языке.
@@ -126,13 +128,134 @@ SYSTEM_PROMPT = """Ты — аналитик рынка бесплатных г�
 }"""
 
 
+# Слова, которые модель добавляет к названию бренда, но которые не меняют сам сервис:
+# «MagicShot AI Brand Studio» и «MagicShot» — один и тот же сервис.
+NAME_NOISE = {
+    "ai", "app", "brand", "video", "videos", "generator", "generators", "studio",
+    "official", "site", "website", "tool", "tools", "platform", "online", "free",
+    "web", "api", "pro", "suite", "beta", "new",
+    "ии", "видео", "генератор", "студия", "бесплатный", "бесплатно", "официальный",
+    "сайт", "платформа", "онлайн",
+}
+
+
+def service_name_key(name: str) -> str:
+    """Ключ бренда без хвостов вроде «AI», «Studio», «Brand»: MagicShot AI Brand Studio -> magicshot."""
+    base = re.sub(r"\([^)]*\)", " ", str(name or ""))
+    words = re.sub(r"[^0-9a-zа-яё]+", " ", base.lower()).split()
+    while len(words) > 1 and words[-1] in NAME_NOISE:
+        # не оставляем от названия одно общее слово вроде «AI»: иначе разные сервисы склеятся
+        if len(words) == 2 and words[0] in NAME_NOISE:
+            break
+        words.pop()
+    return "".join(words)
+
+
+def state_identity_keys(name: str, host_or_url: str = "") -> set[str]:
+    """Ключи, по которым узнаём уже отправленный сервис: бренд и официальный домен."""
+    keys = set()
+    brand = service_name_key(name)
+    if brand:
+        keys.add("name:" + brand)
+    raw = str(host_or_url or "").strip()
+    host = domain(raw) if "://" in raw else raw.lower()
+    host = host.removeprefix("www.")
+    if host and is_official_candidate(host):
+        keys.add("site:" + host)
+    return keys
+
+
+def item_identity_keys(it: dict) -> set[str]:
+    keys = state_identity_keys(it.get("name", ""), it.get("url", ""))
+    official = str(it.get("official_url") or "").strip()
+    if official:
+        keys |= state_identity_keys(it.get("name", ""), official)
+    return keys
+
+
+def build_seen_index(seen: list) -> dict[str, dict]:
+    index: dict[str, dict] = {}
+    for entry in seen:
+        if not isinstance(entry, dict):
+            continue
+        for key in state_identity_keys(entry.get("name", ""), entry.get("domain", "")):
+            index[key] = entry
+    return index
+
+
+def dedupe_items(items: list[dict]) -> tuple[list[dict], list[str]]:
+    """Убирает один и тот же сервис, если модель вернула его в отчёте дважды под разными названиями."""
+    seen_keys: set[str] = set()
+    kept: list[dict] = []
+    dropped: list[str] = []
+    for it in items:
+        keys = item_identity_keys(it)
+        if keys & seen_keys:
+            dropped.append(it.get("name", "?"))
+            continue
+        seen_keys |= keys
+        kept.append(it)
+    return kept, dropped
+
+
+def dedupe_seen(entries: list) -> list:
+    """Схлопывает повторы одного сервиса (включая разные написания названия), оставляя последнюю запись."""
+    rows = [e for e in (entries or []) if isinstance(e, dict) and str(e.get("name", "")).strip()]
+    parent = list(range(len(rows)))
+
+    def find(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    def union(i: int, j: int) -> None:
+        ri, rj = find(i), find(j)
+        if ri != rj:
+            parent[ri] = rj
+
+    owner: dict[str, int] = {}
+    for i, entry in enumerate(rows):
+        for key in state_identity_keys(entry.get("name", ""), entry.get("domain", "")):
+            if key in owner:
+                union(i, owner[key])
+            else:
+                owner[key] = i
+
+    groups: dict[int, list[int]] = {}
+    for i in range(len(rows)):
+        groups.setdefault(find(i), []).append(i)
+
+    collapsed = []
+    for idxs in sorted(groups.values(), key=lambda group: group[-1]):
+        latest = dict(rows[idxs[-1]])
+        if latest.get("sig"):
+            latest.pop("locked", None)
+        elif len(idxs) > 1 or any(rows[i].get("locked") for i in idxs):
+            # У старых записей нет отпечатка условий. Если сервис уже повторялся,
+            # запрещаем дальнейшие «обновления», пока запись не сбросят вручную.
+            latest["locked"] = True
+        collapsed.append(latest)
+    return collapsed[-MAX_SEEN:]
+
+
 def load_state() -> dict:
-    if STATE_FILE.exists():
-        return json.loads(STATE_FILE.read_text(encoding="utf-8"))
-    return {"seen": []}
+    if not STATE_FILE.exists():
+        return {"seen": []}
+    try:
+        state = json.loads(STATE_FILE.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError, UnicodeDecodeError) as e:
+        print(f"   state.json не читается ({e}): начинаю с пустой истории")
+        return {"seen": []}
+    if not isinstance(state, dict):
+        return {"seen": []}
+    seen = state.get("seen")
+    state["seen"] = dedupe_seen(seen if isinstance(seen, list) else [])
+    return state
 
 
 def save_state(state: dict) -> None:
+    state["seen"] = dedupe_seen(state.get("seen", []))
     STATE_FILE.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
@@ -1141,6 +1264,52 @@ def dedupe_models(models: list) -> list:
     return [m for m in out if not any(o.lower().startswith(m.lower() + " ") for o in out)]
 
 
+def update_signature(it: dict) -> dict:
+    """Отпечаток условий сервиса: лимиты, квота, доступ, режимы и видеомодели.
+
+    Нужен, чтобы повторный пересказ тех же условий не считался обновлением.
+    """
+    def norm_set(values) -> list[str]:
+        return sorted({re.sub(r"\s+", " ", str(v).strip().lower()) for v in as_list(values) if str(v).strip()})
+
+    limits = str(it.get("free_limits", ""))
+    return {
+        "nums": sorted(set(re.findall(r"\d+(?:[.,]\d+)?", limits))),
+        "models": norm_set(dedupe_models(as_list(it.get("models")))),
+        "modes": norm_set(as_list(it.get("modes"))),
+        "quota": str(it.get("quota_type", "")).strip().lower(),
+        "access": str(it.get("access_type", "")).strip().lower(),
+    }
+
+
+def filter_unconfirmed_updates(items: list[dict], seen: list[dict]) -> tuple[list[dict], list[str]]:
+    """change=updated пропускаем только при реальном изменении условий относительно последней отправки."""
+    index = build_seen_index(seen)
+    kept: list[dict] = []
+    dropped: list[str] = []
+    for it in items:
+        if it.get("change") != "updated":
+            kept.append(it)
+            continue
+        matches = [index[key] for key in item_identity_keys(it) if key in index]
+        if not matches:
+            it["change"] = "new"  # сервис ещё не отправлялся — это не обновление
+            kept.append(it)
+            continue
+        prev = matches[-1]
+        if prev.get("sig"):
+            if prev["sig"] == update_signature(it):
+                dropped.append(f"{it.get('name', '?')} (условия не изменились)")
+                continue
+            kept.append(it)
+            continue
+        if prev.get("locked"):
+            dropped.append(f"{it.get('name', '?')} (нет отпечатка прошлой отправки)")
+            continue
+        kept.append(it)
+    return kept, dropped
+
+
 def has_data(it: dict) -> bool:
     """Есть ли подтверждение бесплатного доступа: лимиты, тип квоты или явное «да» с сайта."""
     for k in ("free_limits", "quota_type"):
@@ -1476,14 +1645,18 @@ def main() -> None:
         print("Новостей, соответствующих критериям, не найдено.")
         return
 
-    seen_names = {s.get("name", "").strip().lower() for s in state["seen"]}
+    seen_index = build_seen_index(state["seen"])
+
+    def is_seen(it: dict) -> bool:
+        return any(key in seen_index for key in item_identity_keys(it))
+
     already = [it.get("name", "?") for it in data["items"]
-               if it.get("change") != "updated" and it.get("name", "").strip().lower() in seen_names]
+               if it.get("change") != "updated" and is_seen(it)]
     if already:
-        print(f"   Уже отправлялись ранее (по названию): {', '.join(already)}")
+        print(f"   Уже отправлялись ранее: {', '.join(already)}")
     data["items"] = [
         it for it in data["items"]
-        if it.get("change") == "updated" or it.get("name", "").strip().lower() not in seen_names
+        if it.get("change") == "updated" or not is_seen(it)
     ]
     no_reason = [it.get("name", "?") for it in data["items"] if it.get("change") == "updated" and not str(it.get("what_changed", "")).strip()]
     if no_reason:
@@ -1519,20 +1692,18 @@ def main() -> None:
     print("2.5 Проверка условий на сайтах сервисов...")
     verify_items(data["items"])
 
-    seen_domains = {s["domain"] for s in state["seen"] if s["domain"] and is_official_candidate(s["domain"])}
     skipped_domain = [it.get("name", "?") for it in data["items"]
-                      if it.get("change") != "updated" and (
-                          domain(it.get("url", "")) in seen_domains
-                          or it.get("name", "").strip().lower() in seen_names)]
+                      if it.get("change") != "updated" and is_seen(it)]
     if skipped_domain:
-        print(f"   Отсеяны по домену уже отправленных: {', '.join(skipped_domain)}")
+        print(f"   Отсеяны по официальному сайту уже отправленных: {', '.join(skipped_domain)}")
     data["items"] = [
         it for it in data["items"]
-        if it.get("change") == "updated" or (
-            domain(it.get("url", "")) not in seen_domains
-            and it.get("name", "").strip().lower() not in seen_names
-        )
+        if it.get("change") == "updated" or not is_seen(it)
     ]
+
+    data["items"], in_report = dedupe_items(data["items"])
+    if in_report:
+        print(f"   Повтор одного сервиса внутри отчёта: {', '.join(in_report)}")
 
     if not data["items"]:
         print("Все найденные сервисы уже отправлялись ранее.")
@@ -1549,6 +1720,18 @@ def main() -> None:
     for it in data["items"]:
         if str(it.get("service_kind", "web")).strip().lower() == "open_source" and it.get("notes"):
             it["notes"] = drop_claims(it["notes"], RUSSIA_RE)
+    for it in data["items"]:
+        it["models"] = [m for m in as_list(it.get("models")) if not DEAD_RE.search(m)]
+
+    data["items"], unconfirmed = filter_unconfirmed_updates(data["items"], state["seen"])
+    if unconfirmed:
+        print("   Пропущены повторные «обновления» без подтверждённого изменения условий:")
+        for label in unconfirmed:
+            print(f"     - {label}")
+    if not data["items"]:
+        print("Все найденные сервисы уже отправлялись ранее.")
+        return
+
     empty = [it.get("name", "?") for it in data["items"] if not has_data(it)]
     if empty:
         print(f"   Пропущены сервисы без данных об условиях: {', '.join(empty)}")
@@ -1556,8 +1739,6 @@ def main() -> None:
     if not data["items"]:
         print("Нет сервисов с подтверждёнными данными для публикации.")
         return
-    for it in data["items"]:
-        it["models"] = [m for m in as_list(it.get("models")) if not DEAD_RE.search(m)]
     print("2.7 Обновление текста отчёта по проверенным данным...")
     rewrite_report(data)
     complete_details(data)
@@ -1576,6 +1757,7 @@ def main() -> None:
             "name": it.get("name", ""),
             "domain": domain(it.get("url", "")),
             "date": today,
+            "sig": update_signature(it),
         })
     save_state(state)
     print(f"Успешно отправлено позиций: {len(data['items'])}")
