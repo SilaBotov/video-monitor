@@ -417,6 +417,18 @@
         "quota": "не указано",
         "access": "free"
       }
+    },
+    {
+      "name": "Cubric Studio",
+      "domain": "github.com",
+      "date": "2026-12-16",
+      "sig": {
+        "nums": [],
+        "models": [],
+        "modes": [],
+        "quota": "не указано",
+        "access": "free"
+      }
     }
   ]
 }
