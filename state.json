@@ -370,6 +370,53 @@
         "quota": "monthly",
         "access": "trial"
       }
+    },
+    {
+      "name": "Remipop AI Video Generator",
+      "domain": "remipop.com",
+      "date": "2026-12-16",
+      "sig": {
+        "nums": [],
+        "models": [],
+        "modes": [
+          "image-to-video",
+          "text-to-video"
+        ],
+        "quota": "trial",
+        "access": "free"
+      }
+    },
+    {
+      "name": "Open VFX Studio",
+      "domain": "github.com",
+      "date": "2026-12-16",
+      "sig": {
+        "nums": [],
+        "models": [],
+        "modes": [
+          "image-to-video",
+          "text-to-video"
+        ],
+        "quota": "не указано",
+        "access": "free"
+      }
+    },
+    {
+      "name": "Filmworkbench",
+      "domain": "github.com",
+      "date": "2026-12-16",
+      "sig": {
+        "nums": [],
+        "models": [
+          "minimax"
+        ],
+        "modes": [
+          "image-to-video",
+          "text-to-video"
+        ],
+        "quota": "не указано",
+        "access": "free"
+      }
     }
   ]
 }
