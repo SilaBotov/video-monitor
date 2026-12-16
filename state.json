@@ -349,6 +349,27 @@
         "quota": "не указано",
         "access": "free"
       }
+    },
+    {
+      "name": "Canva Dream Lab (AI Video Generator)",
+      "domain": "canva.com",
+      "date": "2026-12-16",
+      "sig": {
+        "nums": [
+          "5"
+        ],
+        "models": [
+          "google veo 3",
+          "kling",
+          "minimax",
+          "seedance"
+        ],
+        "modes": [
+          "image-to-video"
+        ],
+        "quota": "monthly",
+        "access": "trial"
+      }
     }
   ]
 }
