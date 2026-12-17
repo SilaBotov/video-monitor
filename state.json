@@ -468,6 +468,23 @@
         "quota": "monthly",
         "access": "free"
       }
+    },
+    {
+      "name": "Muse Video 2",
+      "domain": "adigitalboom.com",
+      "date": "2026-12-17",
+      "sig": {
+        "nums": [],
+        "models": [
+          "muse"
+        ],
+        "modes": [
+          "text-to-video",
+          "нативный звук"
+        ],
+        "quota": "не указано",
+        "access": "free"
+      }
     }
   ]
 }
