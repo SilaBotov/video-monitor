@@ -429,6 +429,45 @@
         "quota": "не указано",
         "access": "free"
       }
+    },
+    {
+      "name": "Lumier AI Video Studio",
+      "domain": "lumier.ai",
+      "date": "2026-12-17",
+      "sig": {
+        "nums": [
+          "100"
+        ],
+        "models": [
+          "elevenlabs",
+          "flux",
+          "kling",
+          "seedance",
+          "veo"
+        ],
+        "modes": [
+          "consistent characters",
+          "text-to-video",
+          "нативный звук"
+        ],
+        "quota": "не указано",
+        "access": "free"
+      }
+    },
+    {
+      "name": "MVLAND Cinema Mode",
+      "domain": "mvland.com",
+      "date": "2026-12-17",
+      "sig": {
+        "nums": [],
+        "models": [],
+        "modes": [
+          "consistent characters",
+          "липсинк"
+        ],
+        "quota": "monthly",
+        "access": "free"
+      }
     }
   ]
 }
