@@ -351,27 +351,6 @@
       }
     },
     {
-      "name": "Canva Dream Lab (AI Video Generator)",
-      "domain": "canva.com",
-      "date": "2026-12-16",
-      "sig": {
-        "nums": [
-          "5"
-        ],
-        "models": [
-          "google veo 3",
-          "kling",
-          "minimax",
-          "seedance"
-        ],
-        "modes": [
-          "image-to-video"
-        ],
-        "quota": "monthly",
-        "access": "trial"
-      }
-    },
-    {
       "name": "Remipop AI Video Generator",
       "domain": "remipop.com",
       "date": "2026-12-16",
@@ -484,6 +463,46 @@
         ],
         "quota": "не указано",
         "access": "free"
+      }
+    },
+    {
+      "name": "Canva AI Video Generator",
+      "domain": "canva.com",
+      "date": "2026-12-18",
+      "sig": {
+        "nums": [
+          "5"
+        ],
+        "models": [
+          "veo 3"
+        ],
+        "modes": [
+          "image-to-video",
+          "text-to-video"
+        ],
+        "quota": "monthly",
+        "access": "free"
+      }
+    },
+    {
+      "name": "Gemini Omni Flash",
+      "domain": "gemini.google.com",
+      "date": "2026-12-18",
+      "sig": {
+        "nums": [
+          "15",
+          "3",
+          "50"
+        ],
+        "models": [
+          "omni 1.2 flash"
+        ],
+        "modes": [
+          "text-to-video",
+          "нативный звук"
+        ],
+        "quota": "monthly",
+        "access": "free|trial"
       }
     }
   ]
