@@ -260,11 +260,6 @@
       "date": "2026-12-01"
     },
     {
-      "name": "Meta AI Video Generator",
-      "domain": "ai.meta.com",
-      "date": "2026-12-01"
-    },
-    {
       "name": "VideoTempo",
       "domain": "videotempo.com",
       "date": "2026-12-02"
@@ -466,25 +461,6 @@
       }
     },
     {
-      "name": "Canva AI Video Generator",
-      "domain": "canva.com",
-      "date": "2026-12-18",
-      "sig": {
-        "nums": [
-          "5"
-        ],
-        "models": [
-          "veo 3"
-        ],
-        "modes": [
-          "image-to-video",
-          "text-to-video"
-        ],
-        "quota": "monthly",
-        "access": "free"
-      }
-    },
-    {
       "name": "Gemini Omni Flash",
       "domain": "gemini.google.com",
       "date": "2026-12-18",
@@ -503,6 +479,60 @@
         ],
         "quota": "monthly",
         "access": "free|trial"
+      }
+    },
+    {
+      "name": "Canva AI Video Generator",
+      "domain": "canva.com",
+      "date": "2026-12-19",
+      "sig": {
+        "nums": [
+          "5"
+        ],
+        "models": [
+          "veo 3"
+        ],
+        "modes": [
+          "image-to-video",
+          "text-to-video",
+          "нативный звук"
+        ],
+        "quota": "monthly",
+        "access": "free"
+      }
+    },
+    {
+      "name": "Meta Muse Video 2",
+      "domain": "meta.com",
+      "date": "2026-12-19",
+      "sig": {
+        "nums": [],
+        "models": [
+          "movie gen"
+        ],
+        "modes": [
+          "text-to-video",
+          "нативный звук"
+        ],
+        "quota": "daily",
+        "access": "free"
+      }
+    },
+    {
+      "name": "Meta AI Video Generator",
+      "domain": "ai.meta.com",
+      "date": "2026-12-19",
+      "sig": {
+        "nums": [],
+        "models": [
+          "movie gen",
+          "muse video 2"
+        ],
+        "modes": [
+          "text-to-video"
+        ],
+        "quota": "daily",
+        "access": "free"
       }
     }
   ]
