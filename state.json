@@ -534,6 +534,25 @@
         "quota": "daily",
         "access": "free"
       }
+    },
+    {
+      "name": "Meta Muse Video",
+      "domain": "msn.com",
+      "date": "2026-12-19",
+      "sig": {
+        "nums": [],
+        "models": [
+          "movie gen",
+          "muse video 2"
+        ],
+        "modes": [
+          "consistent characters",
+          "text-to-video",
+          "нативный звук"
+        ],
+        "quota": "daily",
+        "access": "не указано"
+      }
     }
   ]
 }
