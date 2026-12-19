@@ -346,21 +346,6 @@
       }
     },
     {
-      "name": "Remipop AI Video Generator",
-      "domain": "remipop.com",
-      "date": "2026-12-16",
-      "sig": {
-        "nums": [],
-        "models": [],
-        "modes": [
-          "image-to-video",
-          "text-to-video"
-        ],
-        "quota": "trial",
-        "access": "free"
-      }
-    },
-    {
       "name": "Open VFX Studio",
       "domain": "github.com",
       "date": "2026-12-16",
@@ -429,21 +414,6 @@
       }
     },
     {
-      "name": "MVLAND Cinema Mode",
-      "domain": "mvland.com",
-      "date": "2026-12-17",
-      "sig": {
-        "nums": [],
-        "models": [],
-        "modes": [
-          "consistent characters",
-          "липсинк"
-        ],
-        "quota": "monthly",
-        "access": "free"
-      }
-    },
-    {
       "name": "Muse Video 2",
       "domain": "adigitalboom.com",
       "date": "2026-12-17",
@@ -457,47 +427,6 @@
           "нативный звук"
         ],
         "quota": "не указано",
-        "access": "free"
-      }
-    },
-    {
-      "name": "Gemini Omni Flash",
-      "domain": "gemini.google.com",
-      "date": "2026-12-18",
-      "sig": {
-        "nums": [
-          "15",
-          "3",
-          "50"
-        ],
-        "models": [
-          "omni 1.2 flash"
-        ],
-        "modes": [
-          "text-to-video",
-          "нативный звук"
-        ],
-        "quota": "monthly",
-        "access": "free|trial"
-      }
-    },
-    {
-      "name": "Canva AI Video Generator",
-      "domain": "canva.com",
-      "date": "2026-12-19",
-      "sig": {
-        "nums": [
-          "5"
-        ],
-        "models": [
-          "veo 3"
-        ],
-        "modes": [
-          "image-to-video",
-          "text-to-video",
-          "нативный звук"
-        ],
-        "quota": "monthly",
         "access": "free"
       }
     },
@@ -552,6 +481,74 @@
         ],
         "quota": "daily",
         "access": "не указано"
+      }
+    },
+    {
+      "name": "Canva AI Video Generator",
+      "domain": "canva.com",
+      "date": "2026-12-19",
+      "sig": {
+        "nums": [
+          "5"
+        ],
+        "models": [
+          "google veo 3"
+        ],
+        "modes": [
+          "image-to-video"
+        ],
+        "quota": "monthly",
+        "access": "free"
+      }
+    },
+    {
+      "name": "MVLAND",
+      "domain": "mvland.com",
+      "date": "2026-12-19",
+      "sig": {
+        "nums": [],
+        "models": [],
+        "modes": [
+          "кинематографический нарратив",
+          "липсинк",
+          "согласованность персонажей",
+          "хореография"
+        ],
+        "quota": "monthly",
+        "access": "free"
+      }
+    },
+    {
+      "name": "Remipop AI Video Generator",
+      "domain": "remipop.com",
+      "date": "2026-12-19",
+      "sig": {
+        "nums": [
+          "1"
+        ],
+        "models": [],
+        "modes": [
+          "image-to-video",
+          "text-to-video"
+        ],
+        "quota": "не указано",
+        "access": "free"
+      }
+    },
+    {
+      "name": "Gemini Omni Flash",
+      "domain": "gemini.google.com",
+      "date": "2026-12-19",
+      "sig": {
+        "nums": [],
+        "models": [
+          "gemini omni flash"
+        ],
+        "modes": [
+          "text-to-video"
+        ],
+        "quota": "не указано",
+        "access": "free"
       }
     }
   ]
