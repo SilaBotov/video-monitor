@@ -538,16 +538,20 @@
     {
       "name": "Gemini Omni Flash",
       "domain": "gemini.google.com",
-      "date": "2026-12-19",
+      "date": "2026-12-20",
       "sig": {
-        "nums": [],
+        "nums": [
+          "15",
+          "3",
+          "50"
+        ],
         "models": [
-          "gemini omni flash"
+          "omni 1.2 flash"
         ],
         "modes": [
-          "text-to-video"
+          "нативный звук"
         ],
-        "quota": "не указано",
+        "quota": "monthly",
         "access": "free"
       }
     }
