@@ -210,11 +210,6 @@
       "date": "2026-11-29"
     },
     {
-      "name": "Kling AI (бесплатный доступ)",
-      "domain": "klingai.com",
-      "date": "2026-11-29"
-    },
-    {
       "name": "Klistra AI Studio",
       "domain": "app.klistra.ai",
       "date": "2026-11-29"
@@ -431,23 +426,6 @@
       }
     },
     {
-      "name": "Meta Muse Video 2",
-      "domain": "meta.com",
-      "date": "2026-12-19",
-      "sig": {
-        "nums": [],
-        "models": [
-          "movie gen"
-        ],
-        "modes": [
-          "text-to-video",
-          "нативный звук"
-        ],
-        "quota": "daily",
-        "access": "free"
-      }
-    },
-    {
       "name": "Meta AI Video Generator",
       "domain": "ai.meta.com",
       "date": "2026-12-19",
@@ -462,25 +440,6 @@
         ],
         "quota": "daily",
         "access": "free"
-      }
-    },
-    {
-      "name": "Meta Muse Video",
-      "domain": "msn.com",
-      "date": "2026-12-19",
-      "sig": {
-        "nums": [],
-        "models": [
-          "movie gen",
-          "muse video 2"
-        ],
-        "modes": [
-          "consistent characters",
-          "text-to-video",
-          "нативный звук"
-        ],
-        "quota": "daily",
-        "access": "не указано"
       }
     },
     {
@@ -552,6 +511,63 @@
           "нативный звук"
         ],
         "quota": "monthly",
+        "access": "free"
+      }
+    },
+    {
+      "name": "Vidu S3 Avatar",
+      "domain": "github.com",
+      "date": "2026-12-20",
+      "sig": {
+        "nums": [],
+        "models": [],
+        "modes": [
+          "image-to-video",
+          "липсинк",
+          "редактирование"
+        ],
+        "quota": "не указано",
+        "access": "free"
+      }
+    },
+    {
+      "name": "Kling AI",
+      "domain": "klingai.com",
+      "date": "2026-12-20",
+      "sig": {
+        "nums": [],
+        "models": [
+          "3.0 omni",
+          "flash",
+          "kling 3.0 turbo",
+          "kling 4.0",
+          "kling 4.5 preview",
+          "kling motion control pro"
+        ],
+        "modes": [
+          "нативный звук"
+        ],
+        "quota": "не указано",
+        "access": "free"
+      }
+    },
+    {
+      "name": "Meta Muse",
+      "domain": "meta.com",
+      "date": "2026-12-20",
+      "sig": {
+        "nums": [],
+        "models": [
+          "movie gen",
+          "muse video 2"
+        ],
+        "modes": [
+          "consistent characters",
+          "text-to-video",
+          "липсинк",
+          "нативный звук"
+        ],
+        "quota": "daily",
         "access": "free"
       }
     }
