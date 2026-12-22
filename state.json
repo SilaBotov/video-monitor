@@ -607,6 +607,23 @@
         "quota": "не указано",
         "access": "free"
       }
+    },
+    {
+      "name": "Fliki",
+      "domain": "fliki.ai",
+      "date": "2026-12-22",
+      "sig": {
+        "nums": [
+          "3",
+          "720"
+        ],
+        "models": [],
+        "modes": [
+          "text-to-video"
+        ],
+        "quota": "monthly",
+        "access": "free"
+      }
     }
   ]
 }
