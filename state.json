@@ -570,6 +570,43 @@
         "quota": "daily",
         "access": "free"
       }
+    },
+    {
+      "name": "Adobe Firefly Video AI",
+      "domain": "firefly.adobe.com",
+      "date": "2026-12-22",
+      "sig": {
+        "nums": [],
+        "models": [
+          "firefly video model",
+          "partner models"
+        ],
+        "modes": [
+          "image-to-video",
+          "text-to-video"
+        ],
+        "quota": "daily",
+        "access": "free|trial+free"
+      }
+    },
+    {
+      "name": "HiggsFree",
+      "domain": "github.com",
+      "date": "2026-12-22",
+      "sig": {
+        "nums": [],
+        "models": [
+          "kling",
+          "nano banana pro",
+          "seedance",
+          "veo"
+        ],
+        "modes": [
+          "image-to-video"
+        ],
+        "quota": "не указано",
+        "access": "free"
+      }
     }
   ]
 }
