@@ -640,6 +640,23 @@
         "quota": "не указано",
         "access": "trial"
       }
+    },
+    {
+      "name": "Veo 3",
+      "domain": "gemini.google.com",
+      "date": "2026-12-23",
+      "sig": {
+        "nums": [],
+        "models": [
+          "veo"
+        ],
+        "modes": [
+          "text-to-video",
+          "нативный звук"
+        ],
+        "quota": "trial",
+        "access": "trial"
+      }
     }
   ]
 }
