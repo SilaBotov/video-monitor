@@ -624,6 +624,22 @@
         "quota": "monthly",
         "access": "free"
       }
+    },
+    {
+      "name": "AITuber",
+      "domain": "aituber.app",
+      "date": "2026-12-23",
+      "sig": {
+        "nums": [],
+        "models": [],
+        "modes": [
+          "image-to-video",
+          "start & end frame",
+          "text-to-video"
+        ],
+        "quota": "не указано",
+        "access": "trial"
+      }
     }
   ]
 }
