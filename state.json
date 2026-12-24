@@ -443,24 +443,6 @@
       }
     },
     {
-      "name": "Canva AI Video Generator",
-      "domain": "canva.com",
-      "date": "2026-12-19",
-      "sig": {
-        "nums": [
-          "5"
-        ],
-        "models": [
-          "google veo 3"
-        ],
-        "modes": [
-          "image-to-video"
-        ],
-        "quota": "monthly",
-        "access": "free"
-      }
-    },
-    {
       "name": "MVLAND",
       "domain": "mvland.com",
       "date": "2026-12-19",
@@ -642,20 +624,37 @@
       }
     },
     {
-      "name": "Veo 3",
+      "name": "Veo 3",
       "domain": "gemini.google.com",
-      "date": "2026-12-23",
+      "date": "2026-12-24",
       "sig": {
         "nums": [],
         "models": [
           "veo"
         ],
         "modes": [
-          "text-to-video",
-          "нативный звук"
+          "text-to-video"
         ],
         "quota": "trial",
         "access": "trial"
+      }
+    },
+    {
+      "name": "Canva AI Video Generator",
+      "domain": "canva.com",
+      "date": "2026-12-24",
+      "sig": {
+        "nums": [
+          "5"
+        ],
+        "models": [
+          "veo 3"
+        ],
+        "modes": [
+          "image-to-video"
+        ],
+        "quota": "monthly",
+        "access": "free"
       }
     }
   ]
