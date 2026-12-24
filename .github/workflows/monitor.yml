@@ -34,6 +34,9 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
+      - name: Run regression tests
+        run: python test_monitor.py
+
       - name: Run monitor script
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}

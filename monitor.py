@@ -11,6 +11,7 @@ import os
 import re
 import html
 import time
+import unicodedata
 import feedparser
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -95,6 +96,8 @@ SYSTEM_PROMPT = """Ты — аналитик рынка бесплатных г�
 - Не пиши «без ограничений» и «безлимит», если источник прямо не говорит об отсутствии лимитов на количество генераций.
 - Если источник — платный пресс-релиз или рекламный текст (например, businessinsider.com/news/stocks, prnewswire, globenewswire), добавь в notes: «заявление самого сервиса, не проверено».
 - Не повторяй сервисы из списка уже отправленных, если нет СУЩЕСТВЕННЫХ изменений (лимиты, триал, условия, режимы, модели).
+- Если сервис уже есть в списке отправленных, не ставь change=updated только потому, что в свежих материалах снова упомянуты его условия или название. Нужно прямое сообщение об изменении: новый лимит, тип квоты, доступ, добавленный режим или видеомодель.
+- Для change=updated в what_changed назови конкретное новое значение (например, «лимит увеличен до 100 кредитов», «добавлен режим нативного звука», «появился пробный доступ»). Общие фразы вроде «обновились условия» не подходят, если сервис уже отправлялся.
 - Если ничего подходящего нет, верни {"has_news": false, "reason": "одним-двумя предложениями: какие 2-3 ближайших кандидата из новостей ты рассмотрел и почему отклонил"}.
 - В "details" — по абзацу (3-5 предложений) на каждый сервис: что это, условия, что изменилось. Стиль аналитического отчёта.
 
@@ -139,15 +142,77 @@ NAME_NOISE = {
 }
 
 
+def fold_text(value: str) -> str:
+    """Единая нормализация: Unicode (NBSP, узкие пробелы, полноширинные символы) и регистр."""
+    return unicodedata.normalize("NFKC", str(value or "")).casefold()
+
+
+def normalize_phrase(value: str) -> str:
+    """Текст для сравнения: без регистра и пунктуации, одиночные пробелы."""
+    return re.sub(r"\s+", " ", re.sub(r"[^0-9a-zа-яё]+", " ", fold_text(value))).strip()
+
+
 def service_name_key(name: str) -> str:
     """Ключ бренда без хвостов вроде «AI», «Studio», «Brand»: MagicShot AI Brand Studio -> magicshot."""
     base = re.sub(r"\([^)]*\)", " ", str(name or ""))
-    words = re.sub(r"[^0-9a-zа-яё]+", " ", base.lower()).split()
+    words = re.sub(r"[^0-9a-zа-яё]+", " ", fold_text(base)).split()
     while len(words) > 1 and words[-1] in NAME_NOISE:
         # не оставляем от названия одно общее слово вроде «AI»: иначе разные сервисы склеятся
         if len(words) == 2 and words[0] in NAME_NOISE:
             break
         words.pop()
+    return "".join(words)
+
+
+# Названия режимов, которые модель может написать по-разному, сводятся к одному ключу.
+MODE_ALIASES = {
+    "image to video": "image-to-video",
+    "imagetovideo": "image-to-video",
+    "img2vid": "image-to-video",
+    "i2v": "image-to-video",
+    "text to video": "text-to-video",
+    "texttovideo": "text-to-video",
+    "t2v": "text-to-video",
+    "start end frame": "start-end-frame",
+    "start and end frame": "start-end-frame",
+    "startendframe": "start-end-frame",
+    "липсинк": "lipsync",
+    "lip sync": "lipsync",
+    "lipsync": "lipsync",
+    "нативный звук": "native-audio",
+    "native audio": "native-audio",
+    "native sound": "native-audio",
+    "nativeaudio": "native-audio",
+    "consistent characters": "consistent-characters",
+    "consistentcharacters": "consistent-characters",
+    "согласованность персонажей": "consistent-characters",
+    "консистентные персонажи": "consistent-characters",
+}
+
+
+def mode_key(value: str) -> str:
+    """Ключ режима: Image-to-Video и image to video — одно и то же."""
+    phrase = normalize_phrase(value)
+    if not phrase:
+        return ""
+    compact = phrase.replace(" ", "")
+    return MODE_ALIASES.get(phrase) or MODE_ALIASES.get(compact) or compact
+
+
+# Вендорные приставки в названиях моделей: «Google Veo 3» и «Veo 3» — одна модель.
+MODEL_VENDOR_WORDS = {
+    "google", "openai", "meta", "bytedance", "alibaba", "adobe", "microsoft",
+    "tencent", "deepseek", "minimax", "kuaishou", "nvidia", "amazon", "aws",
+}
+MODEL_NOISE_WORDS = {"ai", "model", "models", "video", "official", "new"}
+
+
+def model_key(value: str) -> str:
+    """Ключ видеомодели без вендорной приставки, регистра и пунктуации: Google Veo 3 -> veo3."""
+    phrase = normalize_phrase(re.sub(r"\.0\b", "", fold_text(value)))
+    words = [w for w in phrase.split() if w not in MODEL_NOISE_WORDS]
+    while len(words) > 1 and words[0] in MODEL_VENDOR_WORDS:
+        words.pop(0)
     return "".join(words)
 
 
@@ -230,6 +295,7 @@ def dedupe_seen(entries: list) -> list:
     for idxs in sorted(groups.values(), key=lambda group: group[-1]):
         latest = dict(rows[idxs[-1]])
         if latest.get("sig"):
+            latest["sig"] = normalize_signature(latest["sig"])
             latest.pop("locked", None)
         elif len(idxs) > 1 or any(rows[i].get("locked") for i in idxs):
             # У старых записей нет отпечатка условий. Если сервис уже повторялся,
@@ -1264,26 +1330,164 @@ def dedupe_models(models: list) -> list:
     return [m for m in out if not any(o.lower().startswith(m.lower() + " ") for o in out)]
 
 
+UNKNOWN_VALUES = {"", "не указано", "не указана", "не указаны", "неизвестно", "unknown", "n/a", "нет данных"}
+LIMIT_WORDS_RE = re.compile(r"лимит|кредит|секунд|генерац|токен|запрос|квот|тариф|стоимост|цен", re.IGNORECASE)
+QUOTA_CLAIM_WORDS = {
+    "daily": ("ежеднев", "в день", "каждые 24", "дневн"),
+    "monthly": ("ежемесяч", "в месяц", "месячн"),
+    "trial": ("триал", "пробн", "разов", "стартов", "приветствен"),
+    "rolling": ("скользящ", "каждые", "цикл", "окн"),
+}
+ACCESS_CLAIM_WORDS = {
+    "free": ("бесплат", "free"),
+    "trial": ("триал", "пробн", "trial"),
+}
+MODE_CLAIM_WORDS = {
+    "image-to-video": ("image-to-video", "image to video", "изображен", "фото", "кадр"),
+    "text-to-video": ("text-to-video", "text to video", "текст", "промпт"),
+    "start-end-frame": ("start", "end frame", "стартов", "первый кадр", "последн"),
+    "lipsync": ("липсинк", "lip sync", "lipsync", "синхрон", "губ"),
+    "native-audio": ("нативн", "звук", "аудио", "озвуч", "native audio", "native sound"),
+    "consistent-characters": ("consistent", "персонаж", "согласован", "консистент"),
+}
+
+
+def _is_unknown(value) -> bool:
+    text = re.sub(r"\s+", " ", fold_text(value)).strip()
+    return not text or text in UNKNOWN_VALUES
+
+
+def _normalized_set(values, keyfn) -> list[str]:
+    """Канонический набор для отпечатка: без регистра, пробелов и «не указано»."""
+    out = set()
+    for value in as_list(values):
+        if _is_unknown(value):
+            continue
+        key = keyfn(value)
+        if key:
+            out.add(key)
+    return sorted(out)
+
+
+def _numbers(values) -> list[str]:
+    if isinstance(values, str):
+        values = [values]
+    elif not isinstance(values, (list, tuple, set)):
+        values = []
+    return sorted({str(v).strip().replace(",", ".") for v in values if str(v).strip()})
+
+
 def update_signature(it: dict) -> dict:
-    """Отпечаток условий сервиса: лимиты, квота, доступ, режимы и видеомодели.
+    """Отпечаток условий сервиса в каноническом виде.
 
-    Нужен, чтобы повторный пересказ тех же условий не считался обновлением.
+    Названия моделей и режимов нормализуются, поэтому «Google Veo 3» и «Veo 3»,
+    «Text-to-Video» и «text to video» не создают ложного изменения.
     """
-    def norm_set(values) -> list[str]:
-        return sorted({re.sub(r"\s+", " ", str(v).strip().lower()) for v in as_list(values) if str(v).strip()})
-
-    limits = str(it.get("free_limits", ""))
+    limits = fold_text(it.get("free_limits", ""))
     return {
-        "nums": sorted(set(re.findall(r"\d+(?:[.,]\d+)?", limits))),
-        "models": norm_set(dedupe_models(as_list(it.get("models")))),
-        "modes": norm_set(as_list(it.get("modes"))),
-        "quota": str(it.get("quota_type", "")).strip().lower(),
-        "access": str(it.get("access_type", "")).strip().lower(),
+        "nums": _numbers(re.findall(r"\d+(?:[.,]\d+)?", limits)),
+        "models": _normalized_set(it.get("models"), model_key),
+        "modes": _normalized_set(it.get("modes"), mode_key),
+        "quota": normalize_phrase(it.get("quota_type", "")),
+        "access": normalize_phrase(it.get("access_type", "")),
     }
 
 
+def normalize_signature(sig: dict) -> dict:
+    """Приводит сохранённый отпечаток к тому же виду, что и update_signature."""
+    sig = sig if isinstance(sig, dict) else {}
+    return {
+        "nums": _numbers(sig.get("nums")),
+        "models": _normalized_set(sig.get("models"), model_key),
+        "modes": _normalized_set(sig.get("modes"), mode_key),
+        "quota": normalize_phrase(sig.get("quota", "")),
+        "access": normalize_phrase(sig.get("access", "")),
+    }
+
+
+def _numbers_in(text: str) -> set[str]:
+    return {n.replace(",", ".") for n in re.findall(r"\d+(?:[.,]\d+)?", fold_text(text))}
+
+
+def _quota_claim_ok(new_quota: str, claim: str) -> bool:
+    words = QUOTA_CLAIM_WORDS.get(new_quota)
+    if words:
+        return any(w in claim for w in words)
+    return bool(new_quota) and new_quota in claim
+
+
+def _access_claim_ok(new_access: str, claim: str) -> bool:
+    if new_access == "trial+free":
+        has_free = any(w in claim for w in ("бесплат", "free"))
+        has_trial = any(w in claim for w in ("триал", "пробн", "trial"))
+        return has_free and has_trial
+    words = ACCESS_CLAIM_WORDS.get(new_access)
+    if words:
+        return any(w in claim for w in words)
+    return bool(new_access) and new_access in claim
+
+
+def _feature_claim_ok(value: str, claim: str, field: str) -> bool:
+    """Описание изменения должно назвать добавленную модель или режим, а не «обновлены условия»."""
+    keyfn = model_key if field == "models" else mode_key
+    key = keyfn(value)
+    compact_key = re.sub(r"[^0-9a-zа-яё]+", "", key)
+    compact_claim = re.sub(r"[^0-9a-zа-яё]+", "", claim)
+    if len(compact_key) >= 3 and compact_key in compact_claim:
+        return True
+    if field == "modes":
+        return any(w in claim for w in MODE_CLAIM_WORDS.get(key, ()))
+    return False
+
+
+def confirm_update(it: dict, prev_sig: dict) -> tuple[bool, str]:
+    """Подтверждено ли обновление: только конкретное изменение относительно прошлой отправки.
+
+    Не считаем обновлением:
+    - колебания в перечне режимов/моделей, если в what_changed нет нового режима/модели;
+    - «появившиеся» данные, которых раньше не было в отпечатке (неизвестно -> известно);
+    - удаление режимов/моделей без добавления.
+    """
+    old_sig = normalize_signature(prev_sig)
+    new_sig = update_signature(it)
+    if old_sig == new_sig:
+        return False, "условия не изменились"
+
+    claim = normalize_phrase(it.get("what_changed", ""))
+    if not claim:
+        return False, "нет описания изменения"
+
+    # Числа лимитов: нужны и старые, и новые значения, а новое число должно быть названо в описании.
+    if old_sig["nums"] and new_sig["nums"] and old_sig["nums"] != new_sig["nums"]:
+        if LIMIT_WORDS_RE.search(claim) and _numbers_in(claim) & set(new_sig["nums"]):
+            return True, ""
+
+    # Квота и тип доступа: меняем только конкретное значение на конкретное, название — в описании.
+    for field, checker in (("quota", _quota_claim_ok), ("access", _access_claim_ok)):
+        old_value, new_value = old_sig[field], new_sig[field]
+        if _is_unknown(old_value) or _is_unknown(new_value) or old_value == new_value:
+            continue
+        if checker(new_value, claim):
+            return True, ""
+
+    # Режимы и модели: засчитываем только добавление и только если оно названо в what_changed.
+    for field in ("models", "modes"):
+        old_keys = set(old_sig[field])
+        if not old_keys:
+            continue
+        for value in as_list(it.get(field)):
+            key = model_key(value) if field == "models" else mode_key(value)
+            if key and key not in old_keys and _feature_claim_ok(value, claim, field):
+                return True, ""
+
+    if (old_sig["nums"] != new_sig["nums"] or old_sig["quota"] != new_sig["quota"]
+            or old_sig["access"] != new_sig["access"]):
+        return False, "описание не подтверждает изменение условий"
+    return False, "условия не изменились по существу"
+
+
 def filter_unconfirmed_updates(items: list[dict], seen: list[dict]) -> tuple[list[dict], list[str]]:
-    """change=updated пропускаем только при реальном изменении условий относительно последней отправки."""
+    """change=updated пропускаем только при подтверждённом изменении относительно последней отправки."""
     index = build_seen_index(seen)
     kept: list[dict] = []
     dropped: list[str] = []
@@ -1297,16 +1501,16 @@ def filter_unconfirmed_updates(items: list[dict], seen: list[dict]) -> tuple[lis
             kept.append(it)
             continue
         prev = matches[-1]
-        if prev.get("sig"):
-            if prev["sig"] == update_signature(it):
-                dropped.append(f"{it.get('name', '?')} (условия не изменились)")
-                continue
-            kept.append(it)
-            continue
-        if prev.get("locked"):
+        prev_sig = prev.get("sig")
+        if not isinstance(prev_sig, dict) or not prev_sig:
+            # Без отпечатка прошлой отправки нельзя доказать, что условия изменились.
             dropped.append(f"{it.get('name', '?')} (нет отпечатка прошлой отправки)")
             continue
-        kept.append(it)
+        confirmed, reason = confirm_update(it, prev_sig)
+        if confirmed:
+            kept.append(it)
+        else:
+            dropped.append(f"{it.get('name', '?')} ({reason})")
     return kept, dropped
 
 
