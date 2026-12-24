@@ -400,9 +400,9 @@
           "veo"
         ],
         "modes": [
-          "consistent characters",
-          "text-to-video",
-          "нативный звук"
+          "consistent-characters",
+          "native-audio",
+          "text-to-video"
         ],
         "quota": "не указано",
         "access": "free"
@@ -418,8 +418,8 @@
           "muse"
         ],
         "modes": [
-          "text-to-video",
-          "нативный звук"
+          "native-audio",
+          "text-to-video"
         ],
         "quota": "не указано",
         "access": "free"
@@ -432,8 +432,8 @@
       "sig": {
         "nums": [],
         "models": [
-          "movie gen",
-          "muse video 2"
+          "moviegen",
+          "muse2"
         ],
         "modes": [
           "text-to-video"
@@ -450,9 +450,9 @@
         "nums": [],
         "models": [],
         "modes": [
-          "кинематографический нарратив",
-          "липсинк",
-          "согласованность персонажей",
+          "consistent-characters",
+          "lipsync",
+          "кинематографическийнарратив",
           "хореография"
         ],
         "quota": "monthly",
@@ -487,10 +487,10 @@
           "50"
         ],
         "models": [
-          "omni 1.2 flash"
+          "omni12flash"
         ],
         "modes": [
-          "нативный звук"
+          "native-audio"
         ],
         "quota": "monthly",
         "access": "free"
@@ -505,7 +505,7 @@
         "models": [],
         "modes": [
           "image-to-video",
-          "липсинк",
+          "lipsync",
           "редактирование"
         ],
         "quota": "не указано",
@@ -519,15 +519,15 @@
       "sig": {
         "nums": [],
         "models": [
-          "3.0 omni",
+          "3omni",
           "flash",
-          "kling 3.0 turbo",
-          "kling 4.0",
-          "kling 4.5 preview",
-          "kling motion control pro"
+          "kling3turbo",
+          "kling4",
+          "kling45preview",
+          "klingmotioncontrolpro"
         ],
         "modes": [
-          "нативный звук"
+          "native-audio"
         ],
         "quota": "не указано",
         "access": "free"
@@ -540,14 +540,14 @@
       "sig": {
         "nums": [],
         "models": [
-          "movie gen",
-          "muse video 2"
+          "moviegen",
+          "muse2"
         ],
         "modes": [
-          "consistent characters",
-          "text-to-video",
-          "липсинк",
-          "нативный звук"
+          "consistent-characters",
+          "lipsync",
+          "native-audio",
+          "text-to-video"
         ],
         "quota": "daily",
         "access": "free"
@@ -560,15 +560,15 @@
       "sig": {
         "nums": [],
         "models": [
-          "firefly video model",
-          "partner models"
+          "firefly",
+          "partner"
         ],
         "modes": [
           "image-to-video",
           "text-to-video"
         ],
         "quota": "daily",
-        "access": "free|trial+free"
+        "access": "free trial free"
       }
     },
     {
@@ -579,7 +579,7 @@
         "nums": [],
         "models": [
           "kling",
-          "nano banana pro",
+          "nanobananapro",
           "seedance",
           "veo"
         ],
@@ -616,26 +616,10 @@
         "models": [],
         "modes": [
           "image-to-video",
-          "start & end frame",
+          "start-end-frame",
           "text-to-video"
         ],
         "quota": "не указано",
-        "access": "trial"
-      }
-    },
-    {
-      "name": "Veo 3",
-      "domain": "gemini.google.com",
-      "date": "2026-12-24",
-      "sig": {
-        "nums": [],
-        "models": [
-          "veo"
-        ],
-        "modes": [
-          "text-to-video"
-        ],
-        "quota": "trial",
         "access": "trial"
       }
     },
@@ -648,12 +632,26 @@
           "5"
         ],
         "models": [
-          "veo 3"
+          "veo3"
         ],
         "modes": [
           "image-to-video"
         ],
         "quota": "monthly",
+        "access": "free"
+      }
+    },
+    {
+      "name": "Veo 3",
+      "domain": "gemini.google.com",
+      "date": "2026-12-24",
+      "sig": {
+        "nums": [],
+        "models": [
+          "veo"
+        ],
+        "modes": [],
+        "quota": "trial",
         "access": "free"
       }
     }
