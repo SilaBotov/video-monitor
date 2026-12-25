@@ -654,6 +654,20 @@
         "quota": "trial",
         "access": "trial"
       }
+    },
+    {
+      "name": "brief2mp4",
+      "domain": "github.com",
+      "date": "2026-12-25",
+      "sig": {
+        "nums": [],
+        "models": [],
+        "modes": [
+          "text-to-video"
+        ],
+        "quota": "не указано",
+        "access": "free"
+      }
     }
   ]
 }
