@@ -644,7 +644,7 @@
     {
       "name": "Veo 3",
       "domain": "gemini.google.com",
-      "date": "2026-12-24",
+      "date": "2026-12-25",
       "sig": {
         "nums": [],
         "models": [
@@ -652,7 +652,7 @@
         ],
         "modes": [],
         "quota": "trial",
-        "access": "free"
+        "access": "trial"
       }
     }
   ]
