@@ -668,6 +668,22 @@
         "quota": "не указано",
         "access": "free"
       }
+    },
+    {
+      "name": "Oraku",
+      "domain": "oraku.com",
+      "date": "2026-12-26",
+      "sig": {
+        "nums": [],
+        "models": [
+          "seedance25"
+        ],
+        "modes": [
+          "start-end-frame"
+        ],
+        "quota": "monthly",
+        "access": "trial free"
+      }
     }
   ]
 }
