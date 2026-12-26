@@ -684,6 +684,34 @@
         "quota": "monthly",
         "access": "trial free"
       }
+    },
+    {
+      "name": "OpenHiggsfield",
+      "domain": "github.com",
+      "date": "2026-12-26",
+      "sig": {
+        "nums": [],
+        "models": [],
+        "modes": [
+          "consistent-characters"
+        ],
+        "quota": "не указано",
+        "access": "free"
+      }
+    },
+    {
+      "name": "OpenHeyGen",
+      "domain": "github.com",
+      "date": "2026-12-26",
+      "sig": {
+        "nums": [],
+        "models": [],
+        "modes": [
+          "lipsync"
+        ],
+        "quota": "не указано",
+        "access": "free"
+      }
     }
   ]
 }
