@@ -712,6 +712,18 @@
         "quota": "не указано",
         "access": "free"
       }
+    },
+    {
+      "name": "Yeufonic",
+      "domain": "github.com",
+      "date": "2026-12-28",
+      "sig": {
+        "nums": [],
+        "models": [],
+        "modes": [],
+        "quota": "не указано",
+        "access": "free"
+      }
     }
   ]
 }
