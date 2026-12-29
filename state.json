@@ -744,6 +744,21 @@
         "quota": "не указано",
         "access": ""
       }
+    },
+    {
+      "name": "YT-Automator",
+      "domain": "github.com",
+      "date": "2026-12-29",
+      "sig": {
+        "nums": [],
+        "models": [],
+        "modes": [
+          "image-to-video",
+          "native-audio"
+        ],
+        "quota": "daily",
+        "access": "free"
+      }
     }
   ]
 }
