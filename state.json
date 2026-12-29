@@ -724,6 +724,26 @@
         "quota": "не указано",
         "access": "free"
       }
+    },
+    {
+      "name": "Higgsfield",
+      "domain": "higgsfield.ai",
+      "date": "2026-12-29",
+      "sig": {
+        "nums": [],
+        "models": [
+          "kling45preview",
+          "muse2"
+        ],
+        "modes": [
+          "image-to-video",
+          "native-audio",
+          "start-end-frame",
+          "text-to-video"
+        ],
+        "quota": "не указано",
+        "access": ""
+      }
     }
   ]
 }
