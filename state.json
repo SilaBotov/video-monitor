@@ -726,26 +726,6 @@
       }
     },
     {
-      "name": "Higgsfield",
-      "domain": "higgsfield.ai",
-      "date": "2026-12-29",
-      "sig": {
-        "nums": [],
-        "models": [
-          "kling45preview",
-          "muse2"
-        ],
-        "modes": [
-          "image-to-video",
-          "native-audio",
-          "start-end-frame",
-          "text-to-video"
-        ],
-        "quota": "не указано",
-        "access": ""
-      }
-    },
-    {
       "name": "YT-Automator",
       "domain": "github.com",
       "date": "2026-12-29",
@@ -757,6 +737,46 @@
           "native-audio"
         ],
         "quota": "daily",
+        "access": "free"
+      }
+    },
+    {
+      "name": "Arcade",
+      "domain": "arcade.software",
+      "date": "2026-12-30",
+      "sig": {
+        "nums": [
+          "250",
+          "30"
+        ],
+        "models": [
+          "claudehaiku55light",
+          "claudeopus55high",
+          "claudesonnet55medium"
+        ],
+        "modes": [
+          "native-audio",
+          "text-to-video",
+          "интерактивныедемо",
+          "созданиесцен"
+        ],
+        "quota": "trial",
+        "access": "free trial"
+      }
+    },
+    {
+      "name": "Higgsfield",
+      "domain": "higgsfield.ai",
+      "date": "2026-12-30",
+      "sig": {
+        "nums": [
+          "480"
+        ],
+        "models": [
+          "seedance"
+        ],
+        "modes": [],
+        "quota": "не указано",
         "access": "free"
       }
     }
