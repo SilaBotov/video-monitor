@@ -554,24 +554,6 @@
       }
     },
     {
-      "name": "Adobe Firefly Video AI",
-      "domain": "firefly.adobe.com",
-      "date": "2026-12-22",
-      "sig": {
-        "nums": [],
-        "models": [
-          "firefly",
-          "partner"
-        ],
-        "modes": [
-          "image-to-video",
-          "text-to-video"
-        ],
-        "quota": "daily",
-        "access": "free trial free"
-      }
-    },
-    {
       "name": "HiggsFree",
       "domain": "github.com",
       "date": "2026-12-22",
@@ -790,6 +772,28 @@
           "hunyuanvideo"
         ],
         "modes": [
+          "text-to-video"
+        ],
+        "quota": "не указано",
+        "access": "free"
+      }
+    },
+    {
+      "name": "Adobe Firefly Video AI",
+      "domain": "firefly.adobe.com",
+      "date": "2026-12-31",
+      "sig": {
+        "nums": [],
+        "models": [
+          "adobe",
+          "kling",
+          "lumaray",
+          "runway",
+          "veo"
+        ],
+        "modes": [
+          "image-to-video",
+          "native-audio",
           "text-to-video"
         ],
         "quota": "не указано",
