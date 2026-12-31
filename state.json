@@ -779,6 +779,22 @@
         "quota": "не указано",
         "access": "free"
       }
+    },
+    {
+      "name": "HunyuanVideo",
+      "domain": "msn.com",
+      "date": "2026-12-31",
+      "sig": {
+        "nums": [],
+        "models": [
+          "hunyuanvideo"
+        ],
+        "modes": [
+          "text-to-video"
+        ],
+        "quota": "не указано",
+        "access": "free"
+      }
     }
   ]
 }
