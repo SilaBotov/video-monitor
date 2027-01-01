@@ -799,6 +799,20 @@
         "quota": "не указано",
         "access": "free"
       }
+    },
+    {
+      "name": "MAGI-2 video model",
+      "domain": "startupfortune.com",
+      "date": "2027-01-01",
+      "sig": {
+        "nums": [],
+        "models": [
+          "magi2"
+        ],
+        "modes": [],
+        "quota": "не указано",
+        "access": "free"
+      }
     }
   ]
 }
