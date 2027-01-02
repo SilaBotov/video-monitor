@@ -813,6 +813,35 @@
         "quota": "не указано",
         "access": "free"
       }
+    },
+    {
+      "name": "Ogorama",
+      "domain": "github.com",
+      "date": "2027-01-02",
+      "sig": {
+        "nums": [],
+        "models": [],
+        "modes": [
+          "native-audio",
+          "text-to-video"
+        ],
+        "quota": "не указано",
+        "access": "free"
+      }
+    },
+    {
+      "name": "Stanislavsky AI Filmmaking Platform",
+      "domain": "stanislavsky.ai",
+      "date": "2027-01-02",
+      "sig": {
+        "nums": [
+          "200"
+        ],
+        "models": [],
+        "modes": [],
+        "quota": "trial",
+        "access": "free"
+      }
     }
   ]
 }
