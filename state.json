@@ -842,6 +842,22 @@
         "quota": "trial",
         "access": "free"
       }
+    },
+    {
+      "name": "OAOOAO",
+      "domain": "github.com",
+      "date": "2027-01-02",
+      "sig": {
+        "nums": [],
+        "models": [],
+        "modes": [
+          "image-to-video",
+          "start-end-frame",
+          "мультиизображения"
+        ],
+        "quota": "не указано",
+        "access": "free"
+      }
     }
   ]
 }
